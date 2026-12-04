@@ -3,11 +3,12 @@
 // horizon, and low hills fading into the evening haze.
 // Built by Eng. Jad Ghantous
 import {
-  Scene, Mesh, MeshStandardMaterial, MeshLambertMaterial, CircleGeometry, BufferGeometry, Float32BufferAttribute,
-  PMREMGenerator, Fog, CanvasTexture, RepeatWrapping, SRGBColorSpace,
+  Scene, Mesh, MeshStandardMaterial, MeshLambertMaterial, BufferGeometry, Float32BufferAttribute,
+  PMREMGenerator, Fog,
 } from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { makeRng } from './rng.js';
+import { earthDisc } from './soil.js';
 
 function skyMaterialSetup(sky, sunPos) {
   const u = sky.material.uniforms;
@@ -19,27 +20,6 @@ function skyMaterialSetup(sky, sunPos) {
   u.cloudDensity.value = 0.45;
   u.cloudElevation.value = 0.55;
   u.sunPosition.value.copy(sunPos);
-}
-
-// Dry, grassy earth, tiled far out under the haze.
-function fieldTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#6e5a45';
-  g.fillRect(0, 0, 256, 256);
-  const rng = makeRng('JadGhant/field');
-  for (let i = 0; i < 5000; i++) {
-    const t = rng();
-    g.fillStyle = t < 0.45 ? `rgba(60,48,36,${rng() * 0.35})` : t < 0.8 ? `rgba(150,128,90,${rng() * 0.3})` : `rgba(96,98,60,${rng() * 0.35})`;
-    const s = 1 + rng() * 3;
-    g.fillRect(rng() * 256, rng() * 256, s, s * (1 + rng() * 2));
-  }
-  const tex = new CanvasTexture(c);
-  tex.wrapS = tex.wrapT = RepeatWrapping;
-  tex.colorSpace = SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
 }
 
 // A ring of low rolling hills on the horizon.
@@ -79,7 +59,7 @@ function hills(span, rng) {
  * span: tree size; H: tree height; sunDir: direction toward the sun (sky);
  * returns { objects, environment, fog }.
  */
-export function buildLandscape(renderer, { span, H, sunDir }) {
+export function buildLandscape(renderer, { span, H, sunDir, earth }) {
   const rng = makeRng('JadGhant/landscape');
   const sky = new Sky();
   sky.scale.setScalar(span * 400);
@@ -96,16 +76,18 @@ export function buildLandscape(renderer, { span, H, sunDir }) {
   const environment = pm.fromScene(envScene, 0.04).texture;
   pm.dispose();
 
-  const field = fieldTexture();
+  // Open field of dry terra rossa; UVs are in metres, one tile is about 2.2 m.
+  const fieldMap = earth.map.clone(), fieldNormal = earth.normalMap.clone();
+  for (const t of [fieldMap, fieldNormal]) { t.repeat.set(1 / 3.1, 1 / 3.1); t.rotation = 0.37; t.needsUpdate = true; }
   const farR = span * 150;
-  field.repeat.set(farR / (span * 0.9), farR / (span * 0.9));
-  const ground = new Mesh(new CircleGeometry(farR, 128), new MeshStandardMaterial({ map: field, roughness: 1, color: 0x8a8378 }));
-  ground.rotation.x = -Math.PI / 2;
+  const ground = new Mesh(earthDisc(farR, 90, 160), new MeshStandardMaterial({
+    map: fieldMap, normalMap: fieldNormal, vertexColors: true, roughness: 1, color: 0xa99a8e,
+  }));
   ground.position.y = -0.004 * span;
   ground.receiveShadow = true;
 
   const objects = [sky, ground, hills(span, rng)];
   // Evening haze: warm violet, thick enough to melt the far rows into the hills.
-  const fog = new Fog(0x6c5a66, span * 4, span * 70);
+  const fog = new Fog(0x6f5a5c, span * 4, span * 70);
   return { objects, environment, fog, sky };
 }

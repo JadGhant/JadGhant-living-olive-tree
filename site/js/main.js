@@ -13,6 +13,7 @@ import { seasonFor } from './season.js';
 import { buildRoots } from './roots.js';
 import { buildFlow } from './flow.js';
 import { buildLandscape } from './landscape.js';
+import { makeEarthTextures, buildSoilDressing } from './soil.js';
 
 const params = new URLSearchParams(location.search);
 const SNAPSHOT = params.has('snapshot');
@@ -93,7 +94,9 @@ async function main() {
   const H = Math.max(box.max.y, 1);
   const span = Math.max(sphere.radius, H * 0.55);
 
-  const land = buildLandscape(renderer, { span, H, sunDir: SKY_SUN });
+  // One soil texture, generated once and shared by the field and the basin under the tree.
+  const earth = makeEarthTextures(512);
+  const land = buildLandscape(renderer, { span, H, sunDir: SKY_SUN, earth });
   scene.add(...land.objects);
   scene.environment = land.environment;
   scene.environmentIntensity = 1.25;
@@ -115,10 +118,13 @@ async function main() {
   scene.add(new HemisphereLight(0xa9b2dc, 0x4a3a30, 1.7));
 
   // Bare, worked soil under the tree, blending into the orchard floor.
-  const soil = makeSoilTextures();
+  // Worked, slightly darker earth in the basin under the canopy, fading into the field.
+  const soil = makeSoilTextures(64);
   const groundR = span * 1.5;
-  soil.map.repeat.set(groundR / 1.2, groundR / 1.2);
-  const groundMat = new MeshStandardMaterial({ map: soil.map, alphaMap: soil.alphaMap, transparent: true, depthWrite: true, roughness: 1, color: 0xa08a74 });
+  for (const t of [earth.map, earth.normalMap]) t.repeat.set((groundR * 2) / 2.2, (groundR * 2) / 2.2);
+  const groundMat = new MeshStandardMaterial({
+    map: earth.map, normalMap: earth.normalMap, alphaMap: soil.alphaMap, transparent: true, depthWrite: true, roughness: 1, color: 0xa29080,
+  });
   groundMat.userData.baseTransparent = true;
   const ground = new Mesh(new CircleGeometry(groundR, 96), groundMat);
   ground.rotation.x = -Math.PI / 2;
@@ -145,6 +151,10 @@ async function main() {
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = 0.002;
   scene.add(contact);
+
+  // A few stones half buried in the soil.
+  const dressing = buildSoilDressing({ span, trunkR: g.trunkRadius });
+  scene.add(dressing);
 
   // Roots spread with every active year; seen when the sap is shown.
   const now = stats.generatedAt ? Date.parse(stats.generatedAt) : Date.now();
@@ -218,6 +228,7 @@ async function main() {
   function setSap(on) {
     sapOn = on;
     contact.visible = !on;
+    dressing.visible = !on;
     roots.mesh.visible = on;
     flow.group.visible = on;
     ghost(parts.leaves.material, on, 0.28);

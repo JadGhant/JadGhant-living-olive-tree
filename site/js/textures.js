@@ -5,7 +5,7 @@ import { CanvasTexture, RepeatWrapping, SRGBColorSpace, NoColorSpace, LinearMipm
 import { makeRng } from './rng.js';
 
 // Periodic value noise: lattice wraps at (px, py) so the texture tiles.
-function makeNoise(seed) {
+export function makeNoise(seed) {
   const rng = makeRng(seed);
   const N = 256;
   const perm = new Uint16Array(N * 2);
@@ -29,7 +29,7 @@ function makeNoise(seed) {
   };
 }
 
-function fbm(noise, x, y, px, py, oct, gain = 0.5) {
+export function fbm(noise, x, y, px, py, oct, gain = 0.5) {
   let s = 0, amp = 1, norm = 0;
   for (let o = 0; o < oct; o++) {
     s += amp * noise(x, y, px, py);
