@@ -1,6 +1,7 @@
 # Built by Eng. Jad Ghantous
 # Fetches public profile stats with the built-in GITHUB_TOKEN (no secrets),
-# then deploys site/ to GitHub Pages. Nothing is committed back to the repo.
+# renders a snapshot image, then deploys site/ to GitHub Pages. Nothing is
+# committed back to the repo.
 # If fetching fails the job fails and the previous deployment stays live.
 name: Pages
 
@@ -37,6 +38,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_LOGIN: ${{ github.repository_owner }}
+      # A still picture of today's tree (site/tree.jpg) for the profile README.
+      # Rendered in headless Chromium; if it fails, the site still deploys.
+      - name: Render snapshot
+        continue-on-error: true
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+          node tools/render-snapshot.mjs --out site/tree.jpg --width 1200 --height 700 --scale 1
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

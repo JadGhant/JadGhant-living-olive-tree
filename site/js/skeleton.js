@@ -212,28 +212,34 @@ export function buildSkeleton(g) {
     });
   });
 
-  // One branch per repository, placed by creation date (older = lower).
-  for (const rp of g.repos) {
+  // One visible limb per repository, placed by creation date (older = lower).
+  // Repos arrive sorted oldest first and are dealt round-robin to the main
+  // limbs, each spun a golden angle from the last, so a new repository adds a
+  // limb without moving any existing one.
+  g.repos.forEach((rp, idx) => {
     const rng = makeRng('JadGhant/repo/' + rp.id);
-    const sc = scaffolds[rng.int(0, SCAFFOLDS - 1)];
-    const t = 0.14 + 0.8 * rp.age + rng.range(-0.05, 0.05);
+    const sc = scaffolds[idx % SCAFFOLDS];
+    const k = Math.floor(idx / SCAFFOLDS);
+    const t = 0.18 + 0.72 * rp.age + rng.range(-0.04, 0.04);
     const at = sampleAt(sc, Math.min(0.96, Math.max(0.1, t)));
     const outward = new Vector3(at.pos.x, 0, at.pos.z);
     if (outward.lengthSq() < 1e-6) outward.set(1, 0, 0);
     outward.normalize();
-    const dir = deflect(at.tan, rng.range(0.6, 1.1), rng.range(0, Math.PI * 2))
-      .addScaledVector(outward, 0.55)
-      .addScaledVector(UP, 0.3)
+    const dir = deflect(at.tan, rng.range(0.55, 0.9), k * 2.39996 + idx * 0.9 + rng.range(-0.2, 0.2))
+      .addScaledVector(outward, 0.45)
+      .addScaledVector(UP, 0.35)
       .normalize();
     const v = rp.vigor;
+    // Every repository is a real limb; commits make it longer and thicker.
+    const crowd = Math.min(1, 14 / Math.max(14, g.repos.length)) ** 0.35;
     const branch = grow({
       kind: 'repo',
       rng,
       parent: sc,
       start: at.pos,
       dir,
-      length: H * (0.07 + 0.2 * v) * (1 - 0.3 * t),
-      r0: Math.max(twigR * 1.5, at.r * (0.3 + 0.35 * Math.min(1, v))),
+      length: H * (0.2 + 0.24 * Math.min(1, v)) * (1 - 0.25 * t) * crowd,
+      r0: Math.max(twigR * 3, at.r * (0.42 + 0.3 * Math.min(1, v))),
       r1: twigR,
       segs: 7,
       rings: 14,
@@ -246,8 +252,8 @@ export function buildSkeleton(g) {
       vigor: v,
       recency: rp.recency,
     });
-    shoots(branch, Math.min(3, Math.floor(v * 2.4)), rng, v, rp.recency);
-  }
+    shoots(branch, Math.max(1, Math.min(3, Math.floor(v * 2.4))), rng, Math.max(0.35, v), rp.recency);
+  });
 
   // Normalise path distance (drives wind flex and the grow-in animation).
   let maxDist = 0;
