@@ -52,6 +52,10 @@ function ghost(mat, on, opacity) {
   mat.userData.ghost = on;
   mat.transparent = on || !!mat.userData.baseTransparent;
   mat.opacity = on ? opacity : 1;
+  // Leaves are cut out with alphaTest; scale the cut-off with the fade so the
+  // same leaves stay visible, just see-through, instead of vanishing.
+  if (mat.userData.baseAlphaTest === undefined) mat.userData.baseAlphaTest = mat.alphaTest;
+  mat.alphaTest = mat.userData.baseAlphaTest * (on ? opacity : 1);
   mat.depthWrite = !on;
   mat.needsUpdate = true;
 }
@@ -236,8 +240,8 @@ async function main() {
     dressing.visible = !on;
     roots.mesh.visible = on;
     flow.group.visible = on;
-    ghost(parts.leaves.material, on, 0.28);
-    ghost(parts.bark.material, on, 0.34);
+    ghost(parts.leaves.material, on, 0.45); // the same crown stays recognisable while the sap shows through
+    ghost(parts.bark.material, on, 0.6);
     ghost(parts.olives?.material, on, 0.7);
     ghost(parts.blossoms?.material, on, 0.5);
     ghost(groundMat, on, 0.14);
