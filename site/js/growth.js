@@ -29,8 +29,8 @@ export function deriveGrowth(stats) {
   // Quantity: size keeps growing forever, but on a log scale.
   const size = Math.log2(1 + C / 40); // 0 at nothing, ~9 at 20k
   // Olives stay short and grow stout: height levels off while the trunk keeps thickening.
-  const height = 1.3 + 0.7 * size; // metres
-  const trunkRadius = 0.08 + 0.095 * size;
+  const height = 1.4 + 0.8 * size; // metres
+  const trunkRadius = 0.09 + 0.11 * size;
   const leafScale = Math.pow(height / 4, 0.5);
 
   // Growth bar: stages double in size, the bar fills toward the next stage.

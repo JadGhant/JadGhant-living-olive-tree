@@ -100,8 +100,12 @@ export function buildSkeleton(g) {
       // Spread evenly with jitter so shoots do not clump.
       const t = t0 + (t1 - t0) * ((i + rng.range(0.15, 0.85)) / count);
       const at = sampleAt(parent, t);
-      const dir = deflect(at.tan, rng.range(0.55, 1.0), rng.range(0, Math.PI * 2));
-      dir.addScaledVector(UP, 0.25).normalize();
+      const radial = new Vector3(at.pos.x, 0, at.pos.z);
+      if (radial.lengthSq() < 1e-6) radial.set(Math.cos(i * 2.4), 0, Math.sin(i * 2.4));
+      radial.normalize();
+      // Laterals leave at 35-80 degrees and lean away from the trunk, so the crown spreads.
+      const dir = deflect(at.tan, rng.range(0.6, 1.4), rng.range(0, Math.PI * 2));
+      dir.addScaledVector(radial, 0.55).addScaledVector(UP, 0.18).normalize();
       const len = parent.length * rng.range(0.42, 0.62) * (1 - 0.35 * t);
       const child = grow({
         kind: 'shoot',
@@ -117,6 +121,8 @@ export function buildSkeleton(g) {
         wander: 0.16,
         upBias: 0.02,
         droop: 0.15, // outer shoots hang a little, as on an old olive
+        outward: radial,
+        outBias: 0.05,
         startDist: at.dist,
         vigor,
         recency,
@@ -174,7 +180,7 @@ export function buildSkeleton(g) {
         wander: 0.11 + 0.07 * g.gnarl,
         upBias: 0.045,
         outward: out,
-        outBias: 0.015,
+        outBias: 0.04,
         droop: 0.15,
         startDist: at.dist,
         vigor: g.greenness,
@@ -221,16 +227,18 @@ export function buildSkeleton(g) {
     const n = 3 + Math.round(g.size * 0.8);
     for (let i = 0; i < n; i++) {
       const at = sampleAt(sc, 0.06 + 0.5 * ((i + rng.range(0.2, 0.8)) / n));
-      const inward = new Vector3(top.pos.x - at.pos.x, 0, top.pos.z - at.pos.z);
-      if (inward.lengthSq() < 1e-6) inward.set(1, 0, 0);
-      inward.normalize();
-      const dir = inward.multiplyScalar(rng.range(0.5, 0.9))
-        .add(new Vector3(rng.range(-0.25, 0.25), 1, rng.range(-0.25, 0.25))).normalize();
+      const out = new Vector3(at.pos.x - top.pos.x, 0, at.pos.z - top.pos.z);
+      if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
+      out.normalize();
+      // Upright shoots from the top of each limb: they fill the middle from
+      // below and fan outward, they never cross toward the centre.
+      const dir = new Vector3(rng.range(-0.2, 0.2), 1, rng.range(-0.2, 0.2))
+        .addScaledVector(out, rng.range(0.25, 0.5)).normalize();
       const child = grow({
         kind: 'shoot', rng, parent: sc, start: at.pos, dir,
         length: H * rng.range(0.26, 0.38),
         r0: Math.max(twigR * 2, at.r * 0.45), r1: twigR,
-        segs: 6, rings: 10, wander: 0.14, upBias: 0.03, droop: 0.1,
+        segs: 6, rings: 10, wander: 0.14, upBias: 0.03, droop: 0.1, outward: out, outBias: 0.04,
         startDist: at.dist, vigor: g.greenness, recency: g.health,
       });
       shoots(child, 2, rng, 0.5 + 0.5 * g.greenness, g.health, { range: [0.1, 0.95] });
@@ -240,12 +248,14 @@ export function buildSkeleton(g) {
     const rng = makeRng('JadGhant/centre');
     const n = 3 + Math.round(g.size * 0.5);
     for (let i = 0; i < n; i++) {
-      const dir = deflect(UP, rng.range(0.1, 0.35), (i / n) * Math.PI * 2 + rng.range(-0.4, 0.4));
+      const az = (i / n) * Math.PI * 2 + rng.range(-0.4, 0.4) + 0.3;
+      const out = new Vector3(Math.cos(az), 0, Math.sin(az));
+      const dir = new Vector3(0, 1, 0).addScaledVector(out, rng.range(0.3, 0.55)).normalize();
       const child = grow({
         kind: 'shoot', rng, parent: trunk, start: top.pos.clone(), dir,
         length: H * rng.range(0.32, 0.44),
         r0: Math.max(twigR * 2.2, top.r * 0.32), r1: twigR,
-        segs: 6, rings: 10, wander: 0.15, upBias: 0.03, droop: 0.08,
+        segs: 6, rings: 10, wander: 0.15, upBias: 0.03, droop: 0.08, outward: out, outBias: 0.05,
         startDist: top.dist, vigor: g.greenness, recency: g.health,
       });
       shoots(child, 2, rng, 0.5 + 0.5 * g.greenness, g.health, { range: [0.12, 0.95] });

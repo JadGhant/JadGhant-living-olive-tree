@@ -244,7 +244,7 @@ async function main() {
     ghost(land.objects[1].material, on, 0.35);
     for (const p of [parts.bark, parts.leaves, parts.olives]) if (p) p.castShadow = !on;
     aimY = on ? H * 0.25 : H * 0.45;
-    if (on) say(`Sap rising with ${r.contributions30d || 0} contributions in the last 30 days. Tap again to close.`);
+    if (on) say(`Sap rising with this month's work. Tap again to close.`);
     else say('', 0);
   }
 
