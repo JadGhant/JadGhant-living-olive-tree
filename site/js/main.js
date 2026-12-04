@@ -66,7 +66,12 @@ async function main() {
 
   setBar('growth', g.stageProgress);
   setBar('health', g.health);
-  document.getElementById('stage').textContent = String(g.stage + 1);
+  // Words, not numbers: the HUD says how the tree is, not how much.
+  const STAGES = ['Seedling', 'Sprout', 'Sapling', 'Young tree', 'Growing tree', 'Mature tree', 'Old tree', 'Ancient tree', 'Venerable tree'];
+  document.getElementById('stage').textContent = STAGES[Math.min(STAGES.length - 1, g.stage)];
+  const VIGOUR = [[0.2, 'Resting'], [0.45, 'Quiet'], [0.7, 'Steady'], [0.88, 'Thriving'], [Infinity, 'Flourishing']];
+  const vig = document.getElementById('vigour');
+  if (vig) vig.textContent = VIGOUR.find(([t]) => g.health < t)[1];
   document.documentElement.style.setProperty('--health', String(g.health));
   const seasonEl = document.getElementById('season');
   if (seasonEl) seasonEl.textContent = season.name;

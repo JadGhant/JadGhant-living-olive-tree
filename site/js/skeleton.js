@@ -212,6 +212,46 @@ export function buildSkeleton(g) {
     });
   });
 
+  // Inner growth: an unpruned olive fills the vase with shoots that rise from
+  // the inner face of each limb and from the crotch, so the crown reads as one
+  // dense dome instead of a hollow ring.
+  const top = sampleAt(trunk, 0.97);
+  scaffolds.forEach((sc, j) => {
+    const rng = makeRng('JadGhant/inner/' + j);
+    const n = 3 + Math.round(g.size * 0.8);
+    for (let i = 0; i < n; i++) {
+      const at = sampleAt(sc, 0.06 + 0.5 * ((i + rng.range(0.2, 0.8)) / n));
+      const inward = new Vector3(top.pos.x - at.pos.x, 0, top.pos.z - at.pos.z);
+      if (inward.lengthSq() < 1e-6) inward.set(1, 0, 0);
+      inward.normalize();
+      const dir = inward.multiplyScalar(rng.range(0.5, 0.9))
+        .add(new Vector3(rng.range(-0.25, 0.25), 1, rng.range(-0.25, 0.25))).normalize();
+      const child = grow({
+        kind: 'shoot', rng, parent: sc, start: at.pos, dir,
+        length: H * rng.range(0.26, 0.38),
+        r0: Math.max(twigR * 2, at.r * 0.45), r1: twigR,
+        segs: 6, rings: 10, wander: 0.14, upBias: 0.03, droop: 0.1,
+        startDist: at.dist, vigor: g.greenness, recency: g.health,
+      });
+      shoots(child, 2, rng, 0.5 + 0.5 * g.greenness, g.health, { range: [0.1, 0.95] });
+    }
+  });
+  {
+    const rng = makeRng('JadGhant/centre');
+    const n = 3 + Math.round(g.size * 0.5);
+    for (let i = 0; i < n; i++) {
+      const dir = deflect(UP, rng.range(0.1, 0.35), (i / n) * Math.PI * 2 + rng.range(-0.4, 0.4));
+      const child = grow({
+        kind: 'shoot', rng, parent: trunk, start: top.pos.clone(), dir,
+        length: H * rng.range(0.32, 0.44),
+        r0: Math.max(twigR * 2.2, top.r * 0.32), r1: twigR,
+        segs: 6, rings: 10, wander: 0.15, upBias: 0.03, droop: 0.08,
+        startDist: top.dist, vigor: g.greenness, recency: g.health,
+      });
+      shoots(child, 2, rng, 0.5 + 0.5 * g.greenness, g.health, { range: [0.12, 0.95] });
+    }
+  }
+
   // One visible limb per repository, placed by creation date (older = lower).
   // Repos arrive sorted oldest first and are dealt round-robin to the main
   // limbs, each spun a golden angle from the last, so a new repository adds a
@@ -266,7 +306,7 @@ export function buildSkeleton(g) {
   const leaves = [];
   const leafy = [];
   const lrng = makeRng('JadGhant/leaves');
-  const MAX_LEAVES = 90000;
+  const MAX_LEAVES = 130000;
   // Estimate total sprig length to stay under the leaf budget.
   let fine = 0;
   for (const b of branches) {
@@ -329,8 +369,8 @@ export function buildSkeleton(g) {
     const step = leaves.length / MAX_LEAVES;
     const kept = [];
     for (let f = 0; f < leaves.length && kept.length < MAX_LEAVES; f += step) kept.push(leaves[Math.floor(f)]);
-    leaves.length = 0;
-    leaves.push(...kept);
+    leaves.length = kept.length;
+    for (let i = 0; i < kept.length; i++) leaves[i] = kept[i];
   }
 
   // Olives hang from random leafy points; blossoms gather in small clusters.
