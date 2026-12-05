@@ -42,6 +42,8 @@ canvas#tree {
 }
 canvas#tree:active { cursor: grabbing; }
 body.ready canvas#tree { opacity: 1; }
+/* Snapshots are taken a few frames after load: no fade, or the picture comes out dark. */
+body.snapshot canvas#tree { opacity: 1; transition: none; }
 
 .mark {
   position: fixed;

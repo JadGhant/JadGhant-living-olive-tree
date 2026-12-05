@@ -554,11 +554,15 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
     group.add(await buildStones(spots, height));
   }
 
-  // ---- the village on the hillside (from the VILLAGE list)
-  {
-    const parts = new Map();
+  // ---- the village on the hillside (from the VILLAGE list). Its models load
+  // all at once and in the background, so the tree and the piazza show first
+  // and the houses appear a moment later. Snapshots wait for all of it.
+  const village = (async () => {
+    const files = [...new Set(villageAt.map((v) => v.file))];
+    const loaded = await Promise.all(files.map((f) => loadPart(`../village/${f}`).catch(() => null)));
+    const parts = new Map(files.map((f, i) => [f, loaded[i]]));
+    const houses = new Group();
     for (const v of villageAt) {
-      if (!parts.has(v.file)) parts.set(v.file, await loadPart(`../village/${v.file}`).catch(() => null));
       const p = parts.get(v.file);
       if (!p) continue;
       // The models face +z; turn each toward the tree, then by its own turn.
@@ -570,9 +574,11 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
       }
       const m = place(new Mesh(p.geo, p.mat), { x: v.x, y: low - (v.home ? 0.1 : 0.25), z: v.z, rotY, scale: v.height });
       m.castShadow = !!v.home;
-      group.add(m);
+      houses.add(m);
     }
-  }
+    group.add(houses);
+  })();
+  if (new URLSearchParams(location.search).has('snapshot')) await village;
 
   // ---- the village terraces' walls, each with a flight of steps
   for (let t = 0; t < TERRACES.length; t++) {

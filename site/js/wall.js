@@ -19,7 +19,18 @@ const OFF = [0.43, 0.61]; // second sampling of the scan, offset only (keeps the
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-async function loadTex(url, srgb) {
+// Every wall, flight and lane asks for the same few images: load each once.
+const texCache = new Map(), heightCache = new Map();
+function loadTex(url, srgb) {
+  if (!texCache.has(url)) texCache.set(url, loadTexOnce(url, srgb));
+  return texCache.get(url);
+}
+function loadHeight(url) {
+  if (!heightCache.has(url)) heightCache.set(url, loadHeightOnce(url));
+  return heightCache.get(url);
+}
+
+async function loadTexOnce(url, srgb) {
   const t = await new TextureLoader().loadAsync(url);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
@@ -27,7 +38,7 @@ async function loadTex(url, srgb) {
   return t;
 }
 
-async function loadHeight(url) {
+async function loadHeightOnce(url) {
   const img = new Image();
   img.src = url;
   await img.decode();
@@ -144,9 +155,10 @@ export async function buildRetainingWall(columns, { batter = 0.12, amp = 0.15, c
  * spots: [{ x, z, s, flat }] (s: size in metres); height(x, z): ground level.
  */
 export async function buildStones(spots, height, seed = 5) {
-  const [col, nrm] = await Promise.all([
+  // Own copies (same image): the repeat below must not change the shared wall textures.
+  const [col, nrm] = (await Promise.all([
     loadTex('textures/wall/stone_wall_col.webp', true), loadTex('textures/wall/stone_wall_nrm.webp', false),
-  ]);
+  ])).map((t) => t.clone());
   // A small patch of one scanned stone's face covers each stone.
   for (const t of [col, nrm]) t.repeat.set(0.16, 0.16);
   // One angular stone, shared by every instance: few facets, broken by noise.
