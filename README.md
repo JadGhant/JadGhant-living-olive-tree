@@ -1,7 +1,8 @@
 # The Living Olive
 
-An ancient olive tree in a Lebanese mountain village, rendered live in the
-browser. It grows with my GitHub work, and the oil it gives is stored beside it.
+My GitHub contributions make a mythical olive tree flourish in a Lebanese,
+Mediterranean village, rendered live in the browser. The tree grows with my
+work, and the oil it gives is stored beside it.
 
 [![Today's olive tree](https://jadghant.github.io/JadGhant-living-olive-tree/tree.jpg)](https://jadghant.github.io/JadGhant-living-olive-tree/)
 
@@ -9,6 +10,21 @@ browser. It grows with my GitHub work, and the oil it gives is stored beside it.
 
 Drag to look around, right-drag to move. Tap the tree to see its sap rise from
 the roots. Tap the oil to see it glow.
+
+## Why an olive tree
+
+Hi, I am Jad Ghantous, an engineer with an M.Sc. in Environmental and Land
+Engineering from the Politecnico di Torino. I work as a geospatial AI engineer,
+and before that I was a researcher in geomatics engineering at the same
+university. I come from Amioun, in the Koura district of North Lebanon, a land
+of olive groves, and I have loved olive trees and olive oil for as long as I
+can remember.
+
+This project turns my contributions into something living. Each commit helps a
+mythical olive tree flourish in a Mediterranean village, inspired by the
+ancient olive trees of Lebanon and its mountain villages. Lebanon is home to
+some of the oldest olive trees in the world, such as the "Sisters of Noah" of
+Bechealeh, believed to be thousands of years old.
 
 ## The scene
 
