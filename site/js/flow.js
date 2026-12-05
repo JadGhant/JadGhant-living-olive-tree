@@ -49,6 +49,8 @@ function buildRoutes(skel, roots, rng) {
   for (const b of B) for (const c of b.children) parent.set(c, b);
   const tips = B.filter((b) => b.kind !== 'trunk' && b.children.length === 0);
   const trunk = B.find((b) => b.kind === 'trunk');
+  // A whole-tree model adds its own twigs as tips, each with a path inside the wood.
+  for (const t of skel.sapTips || []) { parent.set(t, trunk); tips.push(t); }
 
   const rp = roots.paths, rm = roots.meta;
   const rl = rp.map((p) => { let l = 0; for (let i = 1; i < p.length; i++) l += p[i].distanceTo(p[i - 1]); return l; });
@@ -76,6 +78,8 @@ function buildRoutes(skel, roots, rng) {
     chain.reverse();
     for (let c = 0; c < chain.length; c++) {
       const b = chain[c];
+      // On the Ancestor the sap rises in the living bark to the stub that feeds the next limb.
+      if (b.kind === 'trunk' && chain[c + 1] && chain[c + 1].sapPath) { for (const p of chain[c + 1].sapPath) line.push(p); continue; }
       const end = c + 1 < chain.length ? nearestIndex(b.pts, chain[c + 1].pts[0]) : b.pts.length - 1;
       for (let i = 0; i <= Math.max(1, end); i++) line.push(b.pts[i]);
     }
@@ -83,7 +87,7 @@ function buildRoutes(skel, roots, rng) {
   }
 
   const phloem = [];
-  for (const o of skel.olives.slice(0, 200)) {
+  for (const o of skel.olives.slice(0, 450)) {
     if (!o.from) continue;
     phloem.push(resample([o.from, o.from.clone().lerp(o.pos, 0.5).setY(o.from.y + 0.004), o.pos], 12));
   }

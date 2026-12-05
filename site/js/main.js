@@ -3,17 +3,19 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, DirectionalLight, HemisphereLight, Mesh, ACESFilmicToneMapping,
   SRGBColorSpace, PCFShadowMap, CircleGeometry, MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, Vector3,
   Vector2, Box3, Sphere, Timer, Raycaster, MOUSE, TOUCH,
+  Color, BufferGeometry, Float32BufferAttribute, PointsMaterial, Points,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { loadAncestor } from './ancestor.js';
 import { deriveGrowth, SEEDLING } from './growth.js';
 import { buildSkeleton } from './skeleton.js';
 import { buildTree, uniforms } from './tree-mesh.js';
 import { makeSoilTextures } from './textures.js';
 import { seasonFor } from './season.js';
-import { buildRoots } from './roots.js';
 import { buildFlow } from './flow.js';
 import { buildLandscape } from './landscape.js';
 import { makeEarthTextures, buildSoilDressing } from './soil.js';
+import { buildSetting } from './setting.js';
 
 const params = new URLSearchParams(location.search);
 const SNAPSHOT = params.has('snapshot');
@@ -39,11 +41,61 @@ async function loadStats() {
   }
 }
 
-function setBar(id, value) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.style.setProperty('--v', String(Math.round(Math.min(1, Math.max(0, value)) * 1000) / 10));
-  el.setAttribute('aria-valuenow', String(Math.round(value * 100)));
+// The new limbs carry on the Ancestor's stubs, so their bark must read as the
+// same wood: tint the procedural bark until its average colour matches the
+// scanned trunk's (after the trunk's own warm grade).
+function matchBark(limbMat, trunkMat) {
+  const mean = (img) => {
+    if (!img || !img.width) return null;
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0, 64, 64);
+    const d = x.getImageData(0, 0, 64, 64).data;
+    const lin = (v) => Math.pow(v / 255, 2.2);
+    const m = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += lin(d[i + k]);
+    return m.map((v) => v / (d.length / 4));
+  };
+  const a = mean(trunkMat.map?.image);
+  const b = mean(limbMat.map?.image);
+  if (!a || !b) return;
+  const warm = [1.05, 0.98, 0.9];
+  // The trunk's texture has ambient occlusion baked in; the limbs get theirs
+  // from vertex colours, so aim a little lighter than the raw mean.
+  limbMat.color.setRGB(...[0, 1, 2].map((k) => Math.min(2.5, (a[k] * warm[k] * 1.1) / b[k])));
+}
+
+// Soft glowing points at each olive, green to purple by ripeness.
+function buildOliveGlow(olives, S) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const gr = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.3, 'rgba(255,255,255,0.9)');
+  gr.addColorStop(0.55, 'rgba(255,255,255,0.35)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr;
+  x.fillRect(0, 0, 64, 64);
+  const green = new Color('#3fcf4a'), purple = new Color('#a43fe0');
+  const pos = [], col = [];
+  const k = new Color();
+  for (const o of olives) {
+    pos.push(o.pos.x, o.pos.y, o.pos.z);
+    k.copy(green).lerp(purple, Math.min(1, Math.max(0, (o.ripe - 0.3) / 0.4)));
+    col.push(k.r, k.g, k.b);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new Float32BufferAttribute(col, 3));
+  const mat = new PointsMaterial({
+    size: 0.38 * S, map: new CanvasTexture(c), vertexColors: true, transparent: true,
+    depthWrite: false, depthTest: false, sizeAttenuation: true, toneMapped: false,
+  });
+  const pts = new Points(geo, mat);
+  pts.renderOrder = 5;
+  return pts;
 }
 
 // Fade a material in or out of a see-through "ghost" state.
@@ -64,21 +116,11 @@ async function main() {
   const stats = await loadStats();
   const g = deriveGrowth(stats);
   const season = seasonFor(params.has('month') ? new Date(2026, Number(params.get('month')) - 1, 15) : new Date());
-  g.ripen = season.ripen;
+  // Olives hang all year, a natural mix from green to black; only the
+  // blossom follows the season.
+  g.ripen = null;
   // Spring bloom: seasonal flower clusters on top of the ones releases earn.
   g.blossomClusters += Math.round(season.bloom * (12 + 14 * g.size));
-
-  setBar('growth', g.stageProgress);
-  setBar('health', g.health);
-  // Words, not numbers: the HUD says how the tree is, not how much.
-  const STAGES = ['Seedling', 'Sprout', 'Sapling', 'Young tree', 'Growing tree', 'Mature tree', 'Old tree', 'Ancient tree', 'Venerable tree'];
-  document.getElementById('stage').textContent = STAGES[Math.min(STAGES.length - 1, g.stage)];
-  const VIGOUR = [[0.2, 'Resting'], [0.45, 'Quiet'], [0.7, 'Steady'], [0.88, 'Thriving'], [Infinity, 'Flourishing']];
-  const vig = document.getElementById('vigour');
-  if (vig) vig.textContent = VIGOUR.find(([t]) => g.health < t)[1];
-  document.documentElement.style.setProperty('--health', String(g.health));
-  const seasonEl = document.getElementById('season');
-  if (seasonEl) seasonEl.textContent = season.name;
 
   const canvas = document.getElementById('tree');
   const renderer = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: SNAPSHOT });
@@ -91,14 +133,45 @@ async function main() {
   renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
+  // The Ancestor: an ancient trunk; the procedural limbs and crown grow out of
+  // its pruned stubs. It loads first so the skeleton knows them. ?classic
+  // shows the old fully procedural trunk.
+  const ANCESTOR = !params.has('classic');
+  // ?model=ancestor shows the earlier trunk-only model with grown limbs.
+  const MODEL = params.get('model') || 'mythical';
+  const anc = ANCESTOR
+    ? await loadAncestor({
+      model: MODEL,
+      height: (MODEL === 'mythical' ? 1.3 : 0.75) * g.height,
+      rotation: Number(params.get('arot')) || 0,
+      life: g.health,
+    })
+    : null;
+  if (anc) { g.sockets = anc.sockets; g.twigs = anc.twigs; }
   const skel = buildSkeleton(g);
+  if (anc) {
+    // Sap reaches every limb of the old trunk through its living bark.
+    const trunk = skel.branches.find((b) => b.kind === 'trunk');
+    for (const b of trunk.children) b.sapPath = anc.sapPath(b.pts[0]);
+    // On the whole-tree model, sap also reaches the model's own twigs all over the crown.
+    if (anc.twigs) {
+      const step = Math.max(1, Math.floor(anc.twigs.length / 90));
+      skel.sapTips = anc.twigs.filter((_, i) => i % step === 0)
+        .map((a) => ({ kind: 'twig', pts: [a.pos, a.pos.clone()], children: [], sapPath: anc.sapPath(a.pos) }));
+    }
+  }
   const only = params.get('only');
   if (only) { skel.branches = skel.branches.filter((b) => only.split(',').includes(b.kind)); skel.leaves = []; skel.olives = []; skel.blossoms = []; }
-  const tree = buildTree(skel, g);
+  const tree = buildTree(ANCESTOR ? { ...skel, branches: skel.branches.filter((b) => b.kind !== 'trunk') } : skel, g);
   scene.add(tree);
   const parts = tree.userData.parts;
+  if (anc) {
+    scene.add(anc.object);
+    matchBark(parts.bark.material, anc.material);
+  }
 
   const box = new Box3().setFromObject(tree);
+  if (anc) box.union(new Box3().setFromObject(anc.object));
   const sphere = box.getBoundingSphere(new Sphere());
   const H = Math.max(box.max.y, 1);
   const span = Math.max(sphere.radius, H * 0.55);
@@ -109,10 +182,15 @@ async function main() {
   scene.add(...land.objects);
   scene.environment = land.environment;
   scene.environmentIntensity = 1.25;
+  // The sunset sky lit the pale old wood almost entirely, gilding the sunlit
+  // side; the wood and leaves take less of it and more of the sun.
+  const skyOn = (mat, k) => { if (mat) { mat.envMap = land.environment; mat.envMapIntensity = k; } };
+  skyOn(anc?.material, 0.45);
+  skyOn(parts.leaves.material, 0.55);
   scene.fog = land.fog;
 
   // Low warm sun with long soft shadows; cool light from the darkening sky.
-  const sun = new DirectionalLight(0xffb27a, 5.2);
+  const sun = new DirectionalLight(0xffd3b0, 3.6); // soft enough that the sunlit side of the pale old wood keeps its detail
   sun.position.copy(LIGHT_DIR).multiplyScalar(span * 4);
   sun.target.position.set(sphere.center.x, 0, sphere.center.z);
   sun.castShadow = true;
@@ -124,7 +202,7 @@ async function main() {
   sun.shadow.normalBias = 0.004 * span;
   sun.shadow.radius = 6;
   scene.add(sun, sun.target);
-  scene.add(new HemisphereLight(0xa9b2dc, 0x4a3a30, 1.7));
+  scene.add(new HemisphereLight(0xa9b2dc, 0x4a3a30, 2.2));
 
   // Bare, worked soil under the tree, blending into the orchard floor.
   // Worked, slightly darker earth in the basin under the canopy, fading into the field.
@@ -162,22 +240,21 @@ async function main() {
   scene.add(contact);
 
   // A few stones half buried in the soil.
-  const dressing = buildSoilDressing({ span, trunkR: g.trunkRadius });
+  const dressing = buildSoilDressing({ span, trunkR: anc ? Math.max(g.trunkRadius, anc.footR) : g.trunkRadius });
   scene.add(dressing);
-
-  // Roots spread with every active year; seen when the sap is shown.
-  const now = stats.generatedAt ? Date.parse(stats.generatedAt) : Date.now();
-  const born = stats.accountCreatedAt ? Date.parse(stats.accountCreatedAt) : now;
-  const years = Math.max(0, (now - born) / (365.25 * 864e5));
-  const roots = buildRoots(g, years, parts.barkMap);
-  roots.mesh.visible = false;
-  scene.add(roots.mesh);
 
   // Sap flow: as many particles as the last 30 days earned, as fast as the tree is healthy.
   const r = stats.recent || {};
   const activity = Math.min(1, Math.log1p(r.contributions30d || 0) / Math.log1p(150));
-  const flow = buildFlow(skel, roots, { activity, pace: g.health, span });
+  // Sap rises from the trunk's foot into the branches; no roots are drawn.
+  const flow = buildFlow(skel, { paths: [], meta: [] }, { activity, pace: g.health, span });
   scene.add(flow.group);
+
+  // In the sap view every olive glows where it hangs: green while young,
+  // purple as it ripens.
+  const oliveGlow = buildOliveGlow(skel.olives, g.leafScale);
+  oliveGlow.visible = false;
+  scene.add(oliveGlow);
 
   // Camera framing.
   const camera = new PerspectiveCamera(32, innerWidth / innerHeight, 0.05, span * 600);
@@ -221,6 +298,7 @@ async function main() {
     idle = setTimeout(() => { controls.autoRotate = !REDUCED; }, 9000);
   });
   controls.update();
+  scene.add(await buildSetting({ stats, span, H, dist, controls, replaces: [ground, contact, dressing, land.objects[1]] }));
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -229,34 +307,25 @@ async function main() {
   });
 
   // ------------------------------------------------------------- sap flow on click
-  const note = document.getElementById('viewnote');
   let sapOn = false;
   let aimY = target.y;
   let aiming = false; // only while the sap view opens or closes, so panning stays free
-  let noteTimer;
-  const say = (text, ms) => {
-    clearTimeout(noteTimer);
-    note.textContent = text;
-    note.classList.remove('dim');
-    if (ms) noteTimer = setTimeout(() => note.classList.add('dim'), ms);
-  };
   function setSap(on) {
     sapOn = on;
     contact.visible = !on;
     dressing.visible = !on;
-    roots.mesh.visible = on;
+    oliveGlow.visible = on;
     flow.group.visible = on;
     ghost(parts.leaves.material, on, 0.45); // the same crown stays recognisable while the sap shows through
     ghost(parts.bark.material, on, 0.6);
+    ghost(anc?.material, on, 0.35);
     ghost(parts.olives?.material, on, 0.7);
     ghost(parts.blossoms?.material, on, 0.5);
     ghost(groundMat, on, 0.14);
     ghost(land.objects[1].material, on, 0.35);
     for (const p of [parts.bark, parts.leaves, parts.olives]) if (p) p.castShadow = !on;
-    aimY = on ? H * 0.25 : H * 0.45;
+    aimY = H * 0.45;
     aiming = true;
-    if (on) say(`Sap rising with this month's work. Tap again to close.`);
-    else say('', 0);
   }
 
   // A tap (not a drag) on the tree opens the sap flow; another tap closes it.
@@ -274,11 +343,10 @@ async function main() {
     const rect = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    if (ray.intersectObjects([parts.bark, parts.leaves], false).length) setSap(true);
+    if (ray.intersectObjects([parts.bark, parts.leaves, ...(anc ? [anc.object] : [])], true).length) setSap(true);
   });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && sapOn) setSap(false); });
   if (params.get('view') === 'sap') setTimeout(() => setSap(true), 0);
-  else if (!SNAPSHOT) setTimeout(() => { if (!sapOn) say('Tap the tree to see its sap rise', 6000); }, 5600);
 
   // Wind grows with health: a lively tree moves more.
   const windBase = 0.012 * Math.sqrt(H) * (0.6 + 0.6 * g.health);
@@ -322,15 +390,6 @@ async function main() {
     if (SNAPSHOT && frames > 3) renderer.setAnimationLoop(null);
   });
 
-  document.getElementById('replay')?.addEventListener('click', () => {
-    const start = performance.now();
-    const step = () => {
-      const k = Math.min(1, (performance.now() - start) / 5200);
-      uniforms.uGrow.value = (1 - Math.pow(1 - k, 3)) * 1.2;
-      if (k < 1) requestAnimationFrame(step);
-    };
-    step();
-  });
 }
 
 main().catch((e) => {

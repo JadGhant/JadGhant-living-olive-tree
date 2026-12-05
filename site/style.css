@@ -45,132 +45,58 @@ body.ready canvas#tree { opacity: 1; }
 
 .mark {
   position: fixed;
-  top: 22px;
-  left: 26px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--olive);
-  letter-spacing: 0.06em;
-  font-size: 13px;
+  top: 24px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: "Cormorant Garamond", "EB Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  color: var(--ink);
+  pointer-events: none;
   user-select: none;
+  text-shadow: 0 0 2px rgba(12, 10, 26, 0.55), 0 0 14px rgba(12, 10, 26, 0.75);
 }
-.mark svg { width: 22px; height: 22px; }
-.mark span { color: var(--ink); opacity: 0.8; }
-
-.hud {
-  position: fixed;
-  left: 26px;
-  bottom: 26px;
-  display: flex;
-  align-items: flex-end;
-  gap: 18px;
-  padding: 12px 14px 12px 16px;
-  border-radius: 14px;
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  user-select: none;
+.mark h1 {
+  margin: 0;
+  font-family: "Times New Roman", Times, serif;
+  font-weight: 700;
+  font-size: clamp(22px, 3.2vw, 34px);
+  letter-spacing: 0.04em;
+  color: #3d5a1c; /* deep olive green on the day sky */
+  text-shadow: 0 0 6px rgba(255, 252, 235, 0.85), 0 0 14px rgba(255, 252, 235, 0.5);
+  display: inline-block;
+  padding: 0.12em 0.7em;
+  border-radius: 0.4em;
+  background: rgba(250, 246, 232, 0.62); /* a soft band so it reads over the village */
 }
-
-.meter { display: grid; gap: 6px; }
-.lbl {
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.lbl b { color: var(--olive); font-weight: 600; margin-left: 4px; letter-spacing: 0.04em; }
-
-.bar {
-  --v: 0;
-  width: 132px;
-  height: 6px;
-  border-radius: 6px;
-  background: rgba(233, 214, 180, 0.12);
-  overflow: hidden;
-}
-.bar i {
-  display: block;
-  height: 100%;
-  width: calc(var(--v) * 1%);
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--olive-deep), var(--olive));
-  transition: width 1.6s cubic-bezier(.2,.7,.2,1) .4s;
-}
-.bar.health i {
-  background: linear-gradient(90deg, #d89a4e, color-mix(in oklab, #d89a4e, #a6d25c calc(var(--health) * 100%)));
-}
-
-.replay {
-  width: 28px;
-  height: 28px;
-  padding: 5px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--olive);
-  cursor: pointer;
-  opacity: 0.7;
-  transition: opacity .2s, background .2s;
-}
-.replay:hover, .replay:focus-visible { opacity: 1; background: rgba(185, 199, 122, 0.14); outline: none; }
-.replay svg { width: 100%; height: 100%; }
 
 .credit {
   position: fixed;
   right: 26px;
-  bottom: 26px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--muted);
+  bottom: 24px;
+  font-family: "Cormorant Garamond", "EB Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  color: #d8c58a; /* olive-oil gold */
+  text-shadow: 0 0 2px rgba(12, 10, 26, 0.55), 0 0 14px rgba(12, 10, 26, 0.75);
   user-select: none;
+}
+.credit span {
+  font-style: italic;
+  color: var(--ink);
+  opacity: 0.75;
+  margin-right: 2px;
 }
 
 .nojs { position: fixed; inset: auto 0 50% 0; text-align: center; color: var(--muted); }
 
-body.failed .hud::after {
-  content: "";
-}
-
 @media (max-width: 560px) {
-  .hud { left: 14px; right: 14px; bottom: 44px; justify-content: space-between; gap: 10px; }
-  .bar { width: 100px; }
   .credit { right: 0; left: 0; bottom: 16px; text-align: center; }
-  .mark { top: 16px; left: 16px; }
-  .mark .season { display: none; }
-  .viewnote { top: 18px; right: 16px; max-width: 55vw; }
+  .mark { top: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  canvas#tree, .bar i { transition: none; }
+  canvas#tree { transition: none; }
 }
 
-body.snapshot .replay, body.snapshot .viewnote { display: none; }
 
-.season {
-  font-style: normal;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  padding-left: 10px;
-  margin-left: 2px;
-  border-left: 1px solid var(--line);
-}
-.season:empty { display: none; }
 
-.viewnote {
-  position: fixed;
-  top: 22px;
-  right: 26px;
-  margin: 0;
-  max-width: min(320px, calc(100vw - 32px));
-  text-align: right;
-  font-size: 11.5px;
-  color: var(--muted);
-  pointer-events: none;
-  transition: opacity .8s ease;
-}
-.viewnote.dim { opacity: 0; }

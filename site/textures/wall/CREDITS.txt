@@ -1,0 +1,10 @@
+Wall texture (CC0, public domain) from Poly Haven, https://polyhaven.com
+  stone_wall  photography Charlotte Baglioni, processing Dario Barresi
+              https://polyhaven.com/a/stone_wall
+
+Packed for the web from the 2K JPG maps:
+  stone_wall_col.webp   rgb = colour, a = roughness
+  stone_wall_nrm.webp   rgb = normal (OpenGL), a = ambient occlusion
+  stone_wall_disp.png   height, used to push the wall geometry in and out
+
+Built by Eng. Jad Ghantous

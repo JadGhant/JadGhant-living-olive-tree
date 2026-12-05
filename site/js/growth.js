@@ -84,7 +84,9 @@ export function deriveGrowth(stats) {
     health,
     greenness,
     gnarl,
-    olives: Math.min(nz(t.mergedPullRequests), 500),
+    // Olives come from all activity (commits, pull requests, issues, reviews,
+    // private work), on a gentle curve: a busy year loads the crown with fruit.
+    olives: Math.round(Math.min(900, 80 + 260 * Math.log10(1 + nz(t.contributions) / 10))),
     blossomClusters: Math.min(nz(t.releases), 150),
     repos,
   };

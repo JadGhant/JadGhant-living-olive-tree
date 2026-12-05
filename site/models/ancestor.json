@@ -1,0 +1,16 @@
+{
+  "about": "Pruned stubs on ancestor.glb, in the model's own units (before scaling). scaffold: a main limb of the crown grows from it; sprout: short water shoots; crotch: the centre shoots. Found by slicing the trunk and keeping limb ends with no wood beyond them, plus three picked by eye. Built by Eng. Jad Ghantous",
+  "minY": 0.026,
+  "maxY": 0.836,
+  "sockets": [
+    { "role": "scaffold", "pos": [-0.197, 0.767, 0.171], "dir": [0.08, 0.77, 0.63], "r": 0.025 },
+    { "role": "scaffold", "pos": [-0.328, 0.761, -0.122], "dir": [-0.43, 0.66, -0.61], "r": 0.02 },
+    { "role": "scaffold", "pos": [0.098, 0.786, -0.248], "dir": [-0.22, 0.89, -0.4], "r": 0.016 },
+    { "role": "scaffold", "pos": [0.203, 0.788, 0.275], "dir": [0.24, 0.81, 0.53], "r": 0.022 },
+    { "role": "scaffold", "pos": [0.191, 0.785, -0.247], "dir": [0.62, 0.72, -0.3], "r": 0.018 },
+    { "role": "sprout", "pos": [-0.392, 0.724, -0.029], "dir": [-0.79, 0.62, 0.05], "r": 0.021 },
+    { "role": "sprout", "pos": [-0.248, 0.687, -0.091], "dir": [0.06, 0.79, 0.61], "r": 0.02 },
+    { "role": "sprout", "pos": [0.215, 0.693, 0.248], "dir": [0.62, 0.65, 0.2], "r": 0.02 },
+    { "role": "crotch", "pos": [-0.044, 0.585, -0.02], "dir": [-0.07, 1.0, -0.03], "r": 0.03 }
+  ]
+}

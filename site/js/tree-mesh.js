@@ -91,7 +91,7 @@ function patchInstanced(material, key, flutter) {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-         if (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.69, 0.63), 0.72);`,
+         if (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.61, 0.5), 0.45);`,
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
@@ -213,16 +213,16 @@ function basisFrom(dir, up, roll, out) {
 
 const C = (hex) => new Color(hex);
 // Olive leaves are a grey, silvery green, never a yellow green.
-const DULL = C('#737a62');
-const RICH = C('#4b5a3e');
-const FRESH = C('#83946a');
+const DULL = C('#69765a');
+const RICH = C('#42573a');
+const FRESH = C('#7a9462');
 const DORMANT = C('#80826f');
 
 function buildLeaves(skel, g) {
   const n = skel.leaves.length;
   const tex = makeLeafTexture();
   const mat = new MeshStandardMaterial({
-    map: tex, alphaTest: 0.5, side: DoubleSide, roughness: 0.55, metalness: 0,
+    map: tex, alphaTest: 0.5, side: DoubleSide, roughness: 0.72, metalness: 0, // matte enough that low sun does not glint white
   });
   patchInstanced(mat, 'leaf', true);
   const mesh = new InstancedMesh(leafGeometry(), mat, n);

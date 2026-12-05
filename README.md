@@ -1,36 +1,54 @@
-# JadGhant Living Olive Tree
+# The Living Olive
 
-A 3D olive tree at dusk that grows with my GitHub contributions, public and private.
+An ancient olive tree in a Lebanese mountain village, rendered live in the
+browser. It grows with my GitHub work, and the oil it gives is stored beside it.
 
 [![Today's olive tree](https://jadghant.github.io/JadGhant-living-olive-tree/tree.jpg)](https://jadghant.github.io/JadGhant-living-olive-tree/)
 
 **Open the tree:** https://jadghant.github.io/JadGhant-living-olive-tree/
 
-Drag to look around. Tap the tree to see its sap rise from the roots.
+Drag to look around, right-drag to move. Tap the tree to see its sap rise from
+the roots. Tap the oil to see it glow.
+
+## The scene
+
+The old olive stands in a ring of stones on the bare earth of a village
+piazza, held by a dry-stone retaining wall, the way olives have been grown on
+the terraces (*jall*) of Mount Lebanon for thousands of years. An elder sits
+on his stool beside it, next to his small stone oil store and his house.
+Beyond the wall the village climbs the hill: stone houses with red-tiled
+roofs, a chapel, pines and cypresses, terraces joined by cobbled lanes and
+stone stairs.
 
 ## How it lives
 
-| Activity | What it does to the tree |
+| My work on GitHub | What it does in the scene |
 |---|---|
-| Total contributions | Trunk girth, height and crown spread, on a log scale |
-| Each public repository, and each month of private work | Its own visible limb, older ones lower, longer and thicker with more commits |
-| Commits | Greener, fuller foliage |
-| Last 30 days | Health: leaf colour and density, how much it sways, how much sap flows |
-| Longest streak | Gnarl and twist in the trunk |
-| Years on GitHub | How far the roots spread |
+| Total contributions | The tree's size: girth, height and crown |
+| The last 30 days | Its health: leaf colour and density, how much sap flows |
 | Merged pull requests | Olives, ripening with the real season |
 | Releases | Blossoms, with extra bloom in spring |
+| Each past month of this year | A glass bottle of oil on the bench, filled by that month's work |
+| Each past year | A large clay jar, sealed and oil-stained when the year was worked |
+| This month | The demijohn at the elder's side, filling as work comes in |
+| A live streak | A small clay lamp burning at the end of the bench |
+
+Fresh oil is green and turns golden with age. Nothing in the scene is written
+in words or numbers: the tree and the oil are the record.
 
 ## How it updates
 
 Once a day a GitHub Action reads my public profile with the built-in
-`GITHUB_TOKEN` (no secrets), writes `site/data/stats.json` and deploys `site/`
-to GitHub Pages, with a fresh snapshot (`tree.jpg`) for my profile. Private contributions are counted because the profile shows
-them; no private repository names or contents are ever read. Nothing is
-committed back, so updating the tree never grows the tree.
+`GITHUB_TOKEN` (no secrets), refreshes the data and redeploys the page, with a
+new snapshot for my profile. Private contributions are counted only because
+the profile shows them; no private repository names or contents are read.
 
-Everything is generated in the browser with three.js (vendored in
-`site/vendor`, MIT licence in `site/vendor/THREE_LICENSE`).
+This repository holds the page as it runs (`site/`), the stats fetcher and the
+workflow. The tools that produced the models and textures are kept private.
+
+Ground, wall and road textures are photo-scanned CC0 assets from
+[Poly Haven](https://polyhaven.com). Rendering uses
+[three.js](https://threejs.org) (MIT).
 
 ---
 
