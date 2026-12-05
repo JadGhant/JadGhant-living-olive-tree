@@ -1,8 +1,8 @@
 Road texture (CC0, public domain) from Poly Haven, https://polyhaven.com
-  cobblestone_large_01  by Rob Tuytel  https://polyhaven.com/a/cobblestone_large_01
+  dirt_floor  by eye-candy.xyz  https://polyhaven.com/a/dirt_floor
 
 Packed for the web from the 2K JPG maps:
-  cobblestone_large_01_col.webp   rgb = colour, a = roughness
-  cobblestone_large_01_nrm.webp   rgb = normal (OpenGL), a = ambient occlusion
+  dirt_floor_col.webp   rgb = colour, a = roughness
+  dirt_floor_nrm.webp   rgb = normal (OpenGL), a = ambient occlusion
 
 Built by Eng. Jad Ghantous

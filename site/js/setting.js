@@ -408,10 +408,13 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
   const rWallMax = Math.hypot(R2 * Math.cos(PSI_WALL + 0.2) - C, R2 * Math.sin(PSI_WALL + 0.2)) + 2;
   {
     const radii = [];
-    for (let r = 0.05; r < Rw - 1.2; r += 0.3) radii.push(r);
-    for (let r = Rw - 1.2; r < rWallMax; r += 0.12) radii.push(r);
-    for (let r = rWallMax; r <= Rext; r += r < 140 ? 0.6 : 3) radii.push(r);
-    const seg = 480, pos = [], uv = [], idx = [];
+    // Phones and small screens get a ground of about a quarter of the triangles.
+    const LIGHT = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
+    const q = LIGHT ? 2 : 1;
+    for (let r = 0.05; r < Rw - 1.2; r += 0.3 * q) radii.push(r);
+    for (let r = Rw - 1.2; r < rWallMax; r += 0.12 * q) radii.push(r);
+    for (let r = rWallMax; r <= Rext; r += (r < 140 ? 0.6 : 3) * q) radii.push(r);
+    const seg = LIGHT ? 240 : 480, pos = [], uv = [], idx = [];
     for (const r of radii) {
       for (let s = 0; s <= seg; s++) {
         const t = (s / seg) * Math.PI * 2, x = Math.cos(t) * r, z = Math.sin(t) * r;
@@ -436,9 +439,9 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
         const d = rho - wallRho(psi);
         const foot = Math.exp(-Math.abs(d + 0.6) / 0.9) * b * wallness(psi);          // stones at the wall's foot
         const hill = b * smooth(0.3, 3, d);                                            // the slope above it
-        const patch = smooth(0.55, 0.75, n(x * 0.18, z * 0.18));
+        const patch = smooth(0.68, 0.82, n(x * 0.18, z * 0.18)); // rare pale patches
         const roots = smooth(span * 0.75, span * 0.2, r) * smooth(0.35, 0.65, n(x * 0.6 + 2, z * 0.6 - 4)); // stony ground about the roots
-        const rocks = Math.max(foot * 0.85, hill * (0.6 + 0.4 * n(x * 0.07 + 9, z * 0.07)), patch * 0.6, roots * 0.8);
+        const rocks = Math.max(foot * 0.85, hill * (0.6 + 0.4 * n(x * 0.07 + 9, z * 0.07)), patch * 0.35, roots * 0.45);
         const tuft = smooth(0.5, 0.72, n(x * 0.35 + 40, z * 0.35 - 3));
         const grass = Math.max(
           tuft * 0.75 * smooth(span * 0.7, span * 1.1, r) * (1 - 0.7 * foot),
@@ -495,7 +498,11 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
 
   // ---- limestone: where the wall dies into the bank, and a few on the hill
   {
-    const rocks = wallEnds.map((c) => [c.x - c.nx * 0.5, c.z - c.nz * 0.5, 2.4 + rng() * 0.6, true]);
+    // The right end's rock sits back in the bank, clear of the road that rounds that end.
+    const rocks = wallEnds.map((c, i) => {
+      const back = i === wallEnds.length - 1 ? 2.8 : 0.5;
+      return [c.x - c.nx * back, c.z - c.nz * back, 2.4 + rng() * 0.6, true];
+    });
     for (let i = 0; i < 7; i++) {
       const psi = (rng() - 0.5) * 2.4, rr = wallRho(psi) + 5 + rng() * (Rhill - Rw - 10);
       const [x, z] = toWorld(rr * Math.cos(psi) - C, rr * Math.sin(psi));

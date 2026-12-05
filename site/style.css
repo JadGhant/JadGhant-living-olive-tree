@@ -109,41 +109,43 @@ body.snapshot canvas#tree { opacity: 1; transition: none; }
 .loader svg { display: block; }
 /* A small olive tree: the ground, then the twisted trunk and its limbs draw
    themselves, then the leaves come one by one; all fade and it starts again. */
-.loader .ground { fill: none; stroke: #b9a98a; stroke-width: 1.6; stroke-linecap: round; }
-.loader .wood { fill: none; stroke: #6b5a45; stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: wood-in 6s ease-in-out infinite; }
-.loader .trunk { stroke-width: 4.2; }
-.loader .leaf { transform-box: fill-box; transform-origin: center; opacity: 0; animation: leaf0 6s ease-out infinite; }
-.loader .leaf.a { fill: #7d8f4e; }
-.loader .leaf.b { fill: #a3b07e; }
-/* One cycle of 6 s: the wood draws (0-22%), each leaf opens in turn (25-73%),
-   the whole tree holds, then fades (88-97%) and grows again. */
+.loader .ground { fill: none; stroke: #b9a98a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: wood-in 6s ease-in-out infinite; }
+.loader .wood { fill: none; stroke: #6b5a45; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: wood-in 6s ease-in-out infinite; }
+.loader .wood.hl { stroke: #8a765c; }
+.loader .lf, .loader .ol { transform-box: fill-box; transform-origin: center; opacity: 0; animation: leaf0 6s ease-out infinite; }
+/* One cycle of 6 s: ground and wood draw (0-22%), 12 leaf groups open in turn
+   (25-68%), the olives appear last (70-76%), all hold, then fade (88-97%) and grow again. */
 @keyframes wood-in {
   0% { stroke-dashoffset: 1; opacity: 1; }
   22%, 88% { stroke-dashoffset: 0; opacity: 1; }
   97%, 100% { stroke-dashoffset: 0; opacity: 0; }
 }
-@keyframes leaf0 { 0%, 25% { opacity: 0; transform: scale(0.2); } 29%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf1 { 0%, 29% { opacity: 0; transform: scale(0.2); } 33%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf2 { 0%, 33% { opacity: 0; transform: scale(0.2); } 37%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf3 { 0%, 37% { opacity: 0; transform: scale(0.2); } 41%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf4 { 0%, 41% { opacity: 0; transform: scale(0.2); } 45%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf5 { 0%, 45% { opacity: 0; transform: scale(0.2); } 49%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf6 { 0%, 49% { opacity: 0; transform: scale(0.2); } 53%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf7 { 0%, 53% { opacity: 0; transform: scale(0.2); } 57%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf8 { 0%, 57% { opacity: 0; transform: scale(0.2); } 61%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf9 { 0%, 61% { opacity: 0; transform: scale(0.2); } 65%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-@keyframes leaf10 { 0%, 65% { opacity: 0; transform: scale(0.2); } 69%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
-.loader .leaf:nth-of-type(1) { animation-name: leaf0; }
-.loader .leaf:nth-of-type(2) { animation-name: leaf1; }
-.loader .leaf:nth-of-type(3) { animation-name: leaf2; }
-.loader .leaf:nth-of-type(4) { animation-name: leaf3; }
-.loader .leaf:nth-of-type(5) { animation-name: leaf4; }
-.loader .leaf:nth-of-type(6) { animation-name: leaf5; }
-.loader .leaf:nth-of-type(7) { animation-name: leaf6; }
-.loader .leaf:nth-of-type(8) { animation-name: leaf7; }
-.loader .leaf:nth-of-type(9) { animation-name: leaf8; }
-.loader .leaf:nth-of-type(10) { animation-name: leaf9; }
-.loader .leaf:nth-of-type(11) { animation-name: leaf10; }
+@keyframes leaf0 { 0%, 25% { opacity: 0; transform: scale(0.2); } 28.6%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf1 { 0%, 28.6% { opacity: 0; transform: scale(0.2); } 32.2%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf2 { 0%, 32.2% { opacity: 0; transform: scale(0.2); } 35.8%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf3 { 0%, 35.8% { opacity: 0; transform: scale(0.2); } 39.4%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf4 { 0%, 39.4% { opacity: 0; transform: scale(0.2); } 43%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf5 { 0%, 43% { opacity: 0; transform: scale(0.2); } 46.6%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf6 { 0%, 46.6% { opacity: 0; transform: scale(0.2); } 50.2%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf7 { 0%, 50.2% { opacity: 0; transform: scale(0.2); } 53.8%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf8 { 0%, 53.8% { opacity: 0; transform: scale(0.2); } 57.4%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf9 { 0%, 57.4% { opacity: 0; transform: scale(0.2); } 61%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf10 { 0%, 61% { opacity: 0; transform: scale(0.2); } 64.6%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes leaf11 { 0%, 64.6% { opacity: 0; transform: scale(0.2); } 68.2%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes olive { 0%, 70% { opacity: 0; transform: scale(0.2); } 76%, 88% { opacity: 1; transform: scale(1); } 97%, 100% { opacity: 0; transform: scale(1); } }
+.loader .l0 { animation-name: leaf0; }
+.loader .l1 { animation-name: leaf1; }
+.loader .l2 { animation-name: leaf2; }
+.loader .l3 { animation-name: leaf3; }
+.loader .l4 { animation-name: leaf4; }
+.loader .l5 { animation-name: leaf5; }
+.loader .l6 { animation-name: leaf6; }
+.loader .l7 { animation-name: leaf7; }
+.loader .l8 { animation-name: leaf8; }
+.loader .l9 { animation-name: leaf9; }
+.loader .l10 { animation-name: leaf10; }
+.loader .l11 { animation-name: leaf11; }
+.loader .ol { animation-name: olive; }
 body.ready.village .loader,
 body.loader-timeout .loader { opacity: 0; visibility: hidden; }
 body.snapshot .loader { display: none; }
@@ -157,8 +159,8 @@ body:not(.village):not(.loader-timeout) .credit, body:not(.village):not(.loader-
 
 @media (prefers-reduced-motion: reduce) {
   canvas#tree { transition: none; }
-  .loader .leaf { animation: none; opacity: 1; }
-  .loader .wood { animation: none; stroke-dashoffset: 0; }
+  .loader .lf, .loader .ol { animation: none; opacity: 1; }
+  .loader .wood, .loader .ground { animation: none; stroke-dashoffset: 0; }
 }
 
 

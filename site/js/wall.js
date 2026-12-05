@@ -225,11 +225,13 @@ export async function buildStoneBench(len, h, depth) {
  * points (a smooth curve is run through them), height(x, z) the ground.
  */
 export async function buildPath(points, height, width = 2.4) {
-  // Old worn cobbles (Poly Haven "cobblestone_large_01", CC0; 4 m a tile),
-  // fading into the earth at both edges instead of ending in a hard line.
-  const ROAD = 4;
+  // A packed earth track, worn smooth by feet and mules (Poly Haven
+  // "dirt_floor", CC0; 3 m a tile), fading into the ground at both edges
+  // instead of ending in a hard line. Plain earth, so it never reads as the
+  // stone of the walls.
+  const ROAD = 3;
   const [col, nrm] = await Promise.all([
-    loadTex('textures/road/cobblestone_large_01_col.webp', true), loadTex('textures/road/cobblestone_large_01_nrm.webp', false),
+    loadTex('textures/road/dirt_floor_col.webp', true), loadTex('textures/road/dirt_floor_nrm.webp', false),
   ]);
   const curve = new CatmullRomCurve3(points.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal');
   const n = Math.max(8, Math.round(curve.getLength() / 0.6)), ACROSS = 4;
