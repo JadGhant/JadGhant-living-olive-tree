@@ -9,3 +9,5 @@ Packed for the web from the 2K JPG maps:
   <name>_nrm.webp  rgb = normal (OpenGL), a = ambient occlusion
 
 Built by Eng. Jad Ghantous
+
+*-m.webp: 512 px phone copies of the same textures. Built by Eng. Jad Ghantous

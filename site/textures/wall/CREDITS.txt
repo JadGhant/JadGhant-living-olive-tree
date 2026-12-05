@@ -8,3 +8,5 @@ Packed for the web from the 2K JPG maps:
   stone_wall_disp.png   height, used to push the wall geometry in and out
 
 Built by Eng. Jad Ghantous
+
+*-m.webp: 512 px phone copies of the same textures. Built by Eng. Jad Ghantous

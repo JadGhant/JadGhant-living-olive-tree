@@ -14,6 +14,10 @@ import {
 } from 'three';
 import { makeNoise } from './ground.js';
 
+// Phones and small screens: the same rule as main.js. 512 px textures, no shadows cast.
+const LIGHT = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
+const MS = LIGHT ? '-m' : '';
+
 const TILE = 2.0; // metres covered by one tile of the scan
 const OFF = [0.43, 0.61]; // second sampling of the scan, offset only (keeps the tangent frame)
 
@@ -59,7 +63,7 @@ async function loadHeightOnce(url) {
 
 async function wallMaterial() {
   const [col, nrm] = await Promise.all([
-    loadTex('textures/wall/stone_wall_col.webp', true), loadTex('textures/wall/stone_wall_nrm.webp', false),
+    loadTex(`textures/wall/stone_wall_col${MS}.webp`, true), loadTex(`textures/wall/stone_wall_nrm${MS}.webp`, false),
   ]);
   const mat = new MeshStandardMaterial({
     map: col, normalMap: nrm, normalScale: new Vector2(0.5, 0.5), roughness: 1, metalness: 0,
@@ -146,7 +150,7 @@ export async function buildRetainingWall(columns, { batter = 0.12, amp = 0.15, c
     geo.computeVertexNormals();
   }
   const mesh = new Mesh(geo, mat);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = !LIGHT; mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -157,7 +161,7 @@ export async function buildRetainingWall(columns, { batter = 0.12, amp = 0.15, c
 export async function buildStones(spots, height, seed = 5) {
   // Own copies (same image): the repeat below must not change the shared wall textures.
   const [col, nrm] = (await Promise.all([
-    loadTex('textures/wall/stone_wall_col.webp', true), loadTex('textures/wall/stone_wall_nrm.webp', false),
+    loadTex(`textures/wall/stone_wall_col${MS}.webp`, true), loadTex(`textures/wall/stone_wall_nrm${MS}.webp`, false),
   ])).map((t) => t.clone());
   // A small patch of one scanned stone's face covers each stone.
   for (const t of [col, nrm]) t.repeat.set(0.16, 0.16);
@@ -191,7 +195,7 @@ export async function buildStones(spots, height, seed = 5) {
   mesh.instanceMatrix.needsUpdate = true;
   mesh.instanceColor.needsUpdate = true;
   mesh.computeBoundingSphere();
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = !LIGHT; mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -202,7 +206,7 @@ export async function buildStones(spots, height, seed = 5) {
  */
 export async function buildStoneBench(len, h, depth) {
   const [col, nrm] = await Promise.all([
-    loadTex('textures/wall/stone_wall_col.webp', true), loadTex('textures/wall/stone_wall_nrm.webp', false),
+    loadTex(`textures/wall/stone_wall_col${MS}.webp`, true), loadTex(`textures/wall/stone_wall_nrm${MS}.webp`, false),
   ]);
   const geo = new BoxGeometry(len, h, depth, 1, 1, 1);
   geo.translate(0, h / 2, 0);
@@ -216,7 +220,7 @@ export async function buildStoneBench(len, h, depth) {
     map: col, normalMap: nrm, normalScale: new Vector2(0.9, 0.9), roughness: 0.95, metalness: 0, color: new Color(0.86, 0.82, 0.76),
   });
   const mesh = new Mesh(geo, mat);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = !LIGHT; mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -231,7 +235,7 @@ export async function buildPath(points, height, width = 2.4) {
   // stone of the walls.
   const ROAD = 3;
   const [col, nrm] = await Promise.all([
-    loadTex('textures/road/dirt_floor_col.webp', true), loadTex('textures/road/dirt_floor_nrm.webp', false),
+    loadTex(`textures/road/dirt_floor_col${MS}.webp`, true), loadTex(`textures/road/dirt_floor_nrm${MS}.webp`, false),
   ]);
   const curve = new CatmullRomCurve3(points.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal');
   const n = Math.max(8, Math.round(curve.getLength() / 0.6)), ACROSS = 4;
@@ -300,7 +304,7 @@ export async function buildFrontSteps({
   batter = 0.12, rise = 0.22, tread = 0.35, topBack = 2.2,
 }) {
   const [col, nrm] = await Promise.all([
-    loadTex('textures/wall/stone_wall_col.webp', true), loadTex('textures/wall/stone_wall_nrm.webp', false),
+    loadTex(`textures/wall/stone_wall_col${MS}.webp`, true), loadTex(`textures/wall/stone_wall_nrm${MS}.webp`, false),
   ]);
   const gy = (px, pz) => (height ? height(px, pz) : yb);
   const tx = nz, tz = -nx; // across the flight (right-handed with up and n)
@@ -369,6 +373,6 @@ export async function buildFrontSteps({
     color: new Color(0.76, 0.72, 0.66),
   });
   const mesh = new Mesh(geo, mat);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = !LIGHT; mesh.receiveShadow = true;
   return { mesh, foot: P(n * tread + 0.7, 0), top: [x - nx * topBack, z - nz * topBack] };
 }

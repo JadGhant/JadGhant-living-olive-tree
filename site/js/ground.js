@@ -10,6 +10,9 @@ import {
   LinearFilter, Color, Vector2, Vector4,
 } from 'three';
 
+// Phones and small screens: the same rule as main.js.
+const LIGHT = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
+
 const LAYERS = ['red_laterite_soil_stones', 'rocks_ground_02', 'grass_ground', 'dry_decay_leaves'];
 
 // Smooth value noise and fBm, deterministic.
@@ -38,7 +41,7 @@ export function makeNoise(seed = 1) {
  * tiles: real-world size in metres of one tile of each layer.
  * trunkR: radius of the trunk's foot, darkened for contact.
  */
-export async function makeGroundMaterial({ extent, weights, trunkR = 1, tiles = [2.6, 2.6, 2.4, 1.6], size = 512 }) {
+export async function makeGroundMaterial({ extent, weights, trunkR = 1, tiles = [2.6, 2.6, 2.4, 1.6], size = LIGHT ? 256 : 512 }) {
   const loader = new TextureLoader();
   const load = (url, srgb) => loader.loadAsync(url).then((t) => {
     t.wrapS = t.wrapT = RepeatWrapping;
@@ -47,7 +50,7 @@ export async function makeGroundMaterial({ extent, weights, trunkR = 1, tiles = 
     return t;
   });
   const maps = await Promise.all(LAYERS.flatMap((n) => [
-    load(`textures/ground/${n}_col.webp`, true), load(`textures/ground/${n}_nrm.webp`, false),
+    load(`textures/ground/${n}_col${LIGHT ? '-m' : ''}.webp`, true), load(`textures/ground/${n}_nrm${LIGHT ? '-m' : ''}.webp`, false),
   ]));
 
   // Weight map: r = stony ground, g = grass, b = leaf litter, a = slow noise.

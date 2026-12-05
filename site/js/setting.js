@@ -28,6 +28,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { makeGroundMaterial, makeNoise } from './ground.js';
 import { makeRng } from './rng.js';
+
+// Phones and small screens: the same rule as main.js.
+const LIGHT = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
 import { buildRetainingWall, buildStones, buildStoneBench, buildPath, buildFrontSteps } from './wall.js';
 import { makeOilClickable } from './oil-glow.js';
 
@@ -251,10 +254,11 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
   // The flat soil, its contact shadow, stones and field from main.js lie at
   // y = 0; this ground slopes below that, so it takes their place.
   for (const o of replaces) o.removeFromParent();
-  const [hutP, rockP, rockFarP, bottleP, demiP, stoolP, elderP, jarP] = await Promise.all(
-    ['shop', 'outcrop', 'outcrop-far', 'bottle', 'demijohn', 'stool', 'elder', 'khabiyeh'].map(loadPart),
+  const [hutP, rockP0, rockFarP, bottleP, demiP, stoolP, elderP, jarP] = await Promise.all(
+    ['shop', LIGHT ? 'outcrop-far' : 'outcrop', 'outcrop-far', 'bottle', 'demijohn', 'stool', 'elder', 'khabiyeh'].map(loadPart),
   );
   // Weathered limestone: a little darker and warmer than the bright scans.
+  const rockP = rockP0;
   for (const m of [rockP.mat, rockFarP.mat]) m.color.setRGB(0.62, 0.58, 0.53);
 
   // Layout. The default camera looks from azimuth ~0.89 rad (x/z plane);
@@ -393,9 +397,9 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
 
   // The village: a level platform cut into the slope for each building.
   // Houses far up the slope use lighter copies of the same models.
-  const villageAt = [...VILLAGE, ...shelfHouses].map((v) => {
+  const villageAt = [...VILLAGE, ...shelfHouses].filter((v) => !LIGHT || v.out < 80 || v.file === 'chapel').map((v) => {
     const along = wallRho(Math.atan2(v.across, Rw + C)) - C + v.out;
-    if (v.out > 85 && /^house-[ab]$/.test(v.file)) v = { ...v, file: `${v.file}-far` };
+    if ((v.out > 85 || LIGHT) && /^house-[ab]$/.test(v.file)) v = { ...v, file: `${v.file}-far` };
     const [x, z] = toWorld(along, v.across);
     const y = baseHeight(x, z);
     pads.push({ x, z, r0: v.height * 0.45, r1: v.height * 0.7, y });
@@ -409,7 +413,6 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
   {
     const radii = [];
     // Phones and small screens get a ground of about a quarter of the triangles.
-    const LIGHT = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
     const q = LIGHT ? 2 : 1;
     for (let r = 0.05; r < Rw - 1.2; r += 0.3 * q) radii.push(r);
     for (let r = Rw - 1.2; r < rWallMax; r += 0.12 * q) radii.push(r);
@@ -498,12 +501,16 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
 
   // ---- limestone: where the wall dies into the bank, and a few on the hill
   {
-    // The right end's rock sits back in the bank, clear of the road that rounds that end.
+    // The right end's rock lies well to the right of the road that rounds
+    // that end of the wall (the road passes about psi + 0.28), never on it.
     const rocks = wallEnds.map((c, i) => {
-      const back = i === wallEnds.length - 1 ? 2.8 : 0.5;
-      return [c.x - c.nx * back, c.z - c.nz * back, 2.4 + rng() * 0.6, true];
+      const w = 2.4 + rng() * 0.6;
+      if (i < wallEnds.length - 1) return [c.x - c.nx * 0.5, c.z - c.nz * 0.5, w, true];
+      const psi = frame(c.x, c.z).psi + 0.6, rho = wallRho(psi) + 1.5;
+      const [x, z] = toWorld(rho * Math.cos(psi) - C, rho * Math.sin(psi));
+      return [x, z, w, true];
     });
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < (LIGHT ? 0 : 7); i++) { // phones: no scattered hill rocks
       const psi = (rng() - 0.5) * 2.4, rr = wallRho(psi) + 5 + rng() * (Rhill - Rw - 10);
       const [x, z] = toWorld(rr * Math.cos(psi) - C, rr * Math.sin(psi));
       rocks.push([x, z, 2.5 + rng() * 3.5, false]);
@@ -524,7 +531,7 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
         x, y: low - P.size.y * sy * (0.25 + rng() * 0.15), z,
         rotY: rng() * Math.PI * 2, scale: new Vector3(s, sy, s),
       });
-      rock.castShadow = near;
+      rock.castShadow = near && !LIGHT;
       group.add(rock);
     });
   }
