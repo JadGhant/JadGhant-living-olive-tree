@@ -16,9 +16,12 @@ The old olive stands in a ring of stones on the bare earth of a village
 piazza, held by a dry-stone retaining wall, the way olives have been grown on
 the terraces (*jall*) of Mount Lebanon for thousands of years. An elder sits
 on his stool beside it, next to his small stone oil store and his house.
-Beyond the wall the village climbs the hill: stone houses with red-tiled
-roofs, a chapel, pines and cypresses, terraces joined by cobbled lanes and
-stone stairs.
+Beyond the wall a small village climbs the hill: stone houses with red-tiled
+roofs and a chapel, on terraces joined by cobbled lanes and stone stairs. The
+olive is the only tree in the scene, so nothing takes the eye from it.
+
+While the scene loads, a small olive tree draws its trunk and opens its leaves
+one by one.
 
 ## How it lives
 

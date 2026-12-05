@@ -208,6 +208,7 @@ const bottleLevel = (c, ref) => (c <= 0 ? 0 : 0.16 + 0.48 * Math.pow(Math.log1p(
 
 // ------------------------------------------------------------------ the setting
 
+// No pines or cypresses: the old olive is the only tree in the scene.
 // The Lebanese village on the hillside behind the wall (Tripo models in
 // models/village/). Each entry: file; out: metres beyond the wall, straight
 // back from the tree; across: metres sideways (negative = left in the default
@@ -216,24 +217,17 @@ const VILLAGE = [
   // First terrace
   { file: 'house-b', out: 36, across: -30, height: 8, turn: 0.9 },
   { file: 'house-a', out: 38, across: 34, height: 8.5, turn: -0.5 },
-  { file: 'pines', out: 37, across: 55, height: 10, turn: 2.4 },
   // Second terrace
   { file: 'house-a', out: 68, across: -48, height: 9, turn: 0.3 },
   { file: 'chapel', out: 72, across: -14, height: 9.5, turn: 0.35 },
   { file: 'house-b', out: 69, across: 22, height: 8.5, turn: -0.2 },
   { file: 'house-a', out: 75, across: 52, height: 8.5, turn: 0.6 },
-  { file: 'pines', out: 67, across: -72, height: 11 },
-  { file: 'pines', out: 80, across: 5, height: 12, turn: 1.3 },
   // Third terrace and above (the highest, farthest houses are left out: a lighter village)
   { file: 'house-b', out: 103, across: -36, height: 8.5, turn: 1.2 },
   { file: 'house-a', out: 105, across: 10, height: 9, turn: -0.3 },
   // Doors on both faces and a figure at its front: kept far away and
   // turned so only its plain back door faces the grove.
   { file: 'cottage', out: 112, across: 60, height: 8, turn: Math.PI },
-  { file: 'house-b', out: 104, across: 86, height: 8, turn: -1.0 },
-  { file: 'pines', out: 102, across: -80, height: 11, turn: 4.1 },
-  { file: 'pines', out: 122, across: 35, height: 12, turn: 5.2 },
-  { file: 'pines', out: 140, across: -10, height: 12, turn: 0.7 },
 ];
 // The village's terraces: metres beyond the grove's wall, each held by a dry-stone wall.
 const TERRACES = [28, 60, 95];
@@ -381,7 +375,7 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
   const shelfHouses = [];
   {
     const taken = VILLAGE.map((v) => ({ a: v.across, o: v.out }));
-    for (let k = 0; k <= TERRACES.length; k++) {
+    for (let k = 0; k < TERRACES.length; k++) { // no row above the top terrace: a lighter village
       const oMin = k < TERRACES.length ? TERRACES[k] + 8 : TERRACES[TERRACES.length - 1] + 34;
       const oMax = oMin + (k < TERRACES.length ? 5 : 12);
       const avoid = [...(STAIRS_AT[k + 1] || []), ...(STAIRS_AT[k + 2] || [])];
@@ -395,7 +389,6 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
         placed++;
       }
     }
-    shelfHouses.pop(); // the last house of the highest row: lighter at the back
   }
 
   // The village: a level platform cut into the slope for each building.
@@ -405,7 +398,7 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
     if (v.out > 85 && /^house-[ab]$/.test(v.file)) v = { ...v, file: `${v.file}-far` };
     const [x, z] = toWorld(along, v.across);
     const y = baseHeight(x, z);
-    if (v.file !== 'pines') pads.push({ x, z, r0: v.height * 0.45, r1: v.height * 0.7, y });
+    pads.push({ x, z, r0: v.height * 0.45, r1: v.height * 0.7, y });
     return { ...v, x, y, z };
   });
   villageAt.push({ file: 'house-a', height: homeH, x: homeAt.x, y: homeAt.y, z: homeAt.z, turn: 0, home: true });
