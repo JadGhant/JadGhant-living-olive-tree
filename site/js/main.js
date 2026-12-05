@@ -338,7 +338,7 @@ async function main() {
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     const quick = performance.now() - down.t < 450;
     down = null;
-    if (moved > 6 || !quick) return;
+    if (moved > 6 || !quick || e.defaultPrevented) return; // defaultPrevented: the tap was on the oil
     if (sapOn) { setSap(false); return; }
     const rect = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);

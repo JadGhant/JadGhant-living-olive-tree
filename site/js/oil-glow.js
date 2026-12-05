@@ -2,7 +2,9 @@
 // A tap on any vessel toggles a warm, breathing glow (emissive boost, soft
 // halo sprites and one point light); Escape switches it off. No text is shown.
 // The caller must call makeOilClickable() BEFORE main.js registers its tree tap
-// handler, so that stopImmediatePropagation() on a vessel tap reaches it first.
+// handler: a vessel tap calls preventDefault(), which main.js reads to skip the
+// tree. It must not stop propagation: OrbitControls hears the finger lift on the
+// document, and a lift it never hears leaves a ghost touch that freezes panning.
 // Built by Eng. Jad Ghantous
 import {
   AdditiveBlending, CanvasTexture, Color, Group, PointLight, Raycaster, Sprite, SpriteMaterial, Vector2, Vector3,
@@ -120,7 +122,7 @@ export function makeOilClickable({ targets, oils, camera, dom, lightAt }) {
     down = null;
     if (moved > 6 || !quick) return;
     if (hits(e)) {
-      e.stopImmediatePropagation(); // keep the tree's tap handler out of it
+      e.preventDefault(); // marks the tap as taken, so the tree's tap handler skips it
       set(!on);
     }
   });
