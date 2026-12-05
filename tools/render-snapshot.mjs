@@ -54,9 +54,10 @@ try {
   page.on('pageerror', (e) => { failed = true; console.error(`page error: ${e.message}`); });
   page.on('console', (m) => { if (m.type() === 'error') console.error(`console error: ${m.text()}`); });
   await page.goto(`http://127.0.0.1:${port}/?snapshot=1${extraQuery ? '&' + extraQuery : ''}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__treeReady === true, null, { timeout: 60000 });
+  // CI runners draw with a software GPU: the full village can take minutes.
+  await page.waitForFunction(() => window.__treeReady === true, null, { timeout: 240000 });
   await fs.mkdir(path.dirname(out), { recursive: true });
-  await page.screenshot(/\.jpe?g$/i.test(out) ? { path: out, type: 'jpeg', quality: 88 } : { path: out });
+  await page.screenshot(/\.jpe?g$/i.test(out) ? { path: out, type: 'jpeg', quality: 88, timeout: 240000 } : { path: out, timeout: 240000 });
   console.log(`snapshot written: ${out}`);
 } catch (e) {
   failed = true;

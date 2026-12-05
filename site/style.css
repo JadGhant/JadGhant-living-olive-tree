@@ -41,7 +41,9 @@ canvas#tree {
   touch-action: none;
 }
 canvas#tree:active { cursor: grabbing; }
-body.ready canvas#tree { opacity: 1; }
+/* The canvas waits for the houses too, so the loader hands over to a finished scene. */
+body.ready.village canvas#tree,
+body.loader-timeout canvas#tree { opacity: 1; }
 /* Snapshots are taken a few frames after load: no fade, or the picture comes out dark. */
 body.snapshot canvas#tree { opacity: 1; transition: none; }
 
@@ -91,6 +93,34 @@ body.snapshot canvas#tree { opacity: 1; transition: none; }
 
 .nojs { position: fixed; inset: auto 0 50% 0; text-align: center; color: var(--muted); }
 
+/* Loader: an olive sprig whose leaves appear one by one. Built by Eng. Jad Ghantous */
+.loader {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 80px;
+  height: 80px;
+  margin: -40px 0 0 -40px;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.8s ease, visibility 0s linear 0.8s;
+}
+.loader svg { display: block; }
+.loader .stem { fill: none; stroke: #6b5a45; stroke-width: 1.8; stroke-linecap: round; }
+.loader .leaf { transform-origin: 0 0; opacity: 0; animation: leaf-in 4.4s ease-in-out infinite; animation-delay: calc(var(--i) * 0.4s); }
+.loader .leaf.a { fill: #8a9a5b; }
+.loader .leaf.b { fill: #a9b48a; }
+@keyframes leaf-in {
+  0%   { opacity: 0; transform: scale(0.3); }
+  12%  { opacity: 1; transform: scale(1); }
+  72%  { opacity: 1; transform: scale(1); }
+  92%, 100% { opacity: 0; transform: scale(1); }
+}
+body.ready.village .loader,
+body.loader-timeout .loader { opacity: 0; visibility: hidden; }
+body.snapshot .loader { display: none; }
+
 @media (max-width: 560px) {
   .credit { right: 0; left: 0; bottom: 16px; text-align: center; }
   .mark { top: 16px; }
@@ -98,6 +128,7 @@ body.snapshot canvas#tree { opacity: 1; transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
   canvas#tree { transition: none; }
+  .loader .leaf { animation: none; opacity: 1; }
 }
 
 

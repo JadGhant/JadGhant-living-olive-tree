@@ -17,9 +17,26 @@
   <canvas id="tree" aria-label="A 3D olive tree that grows with GitHub activity. Drag to look around, right-drag to move."></canvas>
 
 
+  <div class="loader" role="progressbar" aria-label="Loading" aria-busy="true">
+    <svg viewBox="0 0 80 80" width="80" height="80" aria-hidden="true" focusable="false">
+      <path class="stem" d="M8 62 Q36 56 72 28" />
+      <g transform="translate(16.6 59.7) rotate(-30)"><ellipse class="leaf a" style="--i:0" cx="0" cy="-8" rx="2.6" ry="8"/></g>
+      <g transform="translate(25.5 56.4) rotate(120)"><ellipse class="leaf b" style="--i:1" cx="0" cy="-8" rx="2.6" ry="8"/></g>
+      <g transform="translate(34.8 52.2) rotate(-30)"><ellipse class="leaf a" style="--i:2" cx="0" cy="-8" rx="2.6" ry="8"/></g>
+      <g transform="translate(44.5 46.9) rotate(120)"><ellipse class="leaf b" style="--i:3" cx="0" cy="-8" rx="2.6" ry="8"/></g>
+      <g transform="translate(54.5 40.6) rotate(-30)"><ellipse class="leaf a" style="--i:4" cx="0" cy="-8" rx="2.6" ry="8"/></g>
+      <g transform="translate(64.9 33.4) rotate(120)"><ellipse class="leaf b" style="--i:5" cx="0" cy="-8" rx="2.6" ry="8"/></g>
+      <g transform="translate(72 28) rotate(55)"><ellipse class="leaf a" style="--i:6" cx="0" cy="-8" rx="2.6" ry="8"/></g>
+    </svg>
+  </div>
+
   <footer class="credit"><span>Built by</span> Eng. Jad Ghantous</footer>
 
   <noscript><p class="nojs">This tree needs JavaScript and WebGL to grow.</p></noscript>
+  <script>
+    // Safety net: if the scene never reports in, release the loader after 45 s.
+    setTimeout(function () { document.body.classList.add('loader-timeout'); }, 45000);
+  </script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

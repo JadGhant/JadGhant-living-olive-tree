@@ -577,7 +577,7 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
       houses.add(m);
     }
     group.add(houses);
-  })();
+  })().finally(() => document.body.classList.add('village'));
   if (new URLSearchParams(location.search).has('snapshot')) await village;
 
   // ---- the village terraces' walls, each with a flight of steps
