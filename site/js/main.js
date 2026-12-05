@@ -2,7 +2,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, DirectionalLight, HemisphereLight, Mesh, ACESFilmicToneMapping,
   SRGBColorSpace, PCFShadowMap, CircleGeometry, MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, Vector3,
-  Vector2, Box3, Sphere, Timer, Raycaster,
+  Vector2, Box3, Sphere, Timer, Raycaster, MOUSE, TOUCH,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { deriveGrowth, SEEDLING } from './growth.js';
@@ -202,7 +202,12 @@ async function main() {
   controls.target.copy(target);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
-  controls.enablePan = false;
+  // Left drag orbits, right drag pans in screen space (up and down as well
+  // as sideways), the wheel zooms. Two fingers pan and pinch on touch screens.
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
+  controls.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN };
+  controls.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
   controls.minDistance = dist * 0.3;
   controls.maxDistance = dist * 1.8;
   controls.maxPolarAngle = Math.PI * 0.495;
@@ -227,6 +232,7 @@ async function main() {
   const note = document.getElementById('viewnote');
   let sapOn = false;
   let aimY = target.y;
+  let aiming = false; // only while the sap view opens or closes, so panning stays free
   let noteTimer;
   const say = (text, ms) => {
     clearTimeout(noteTimer);
@@ -248,6 +254,7 @@ async function main() {
     ghost(land.objects[1].material, on, 0.35);
     for (const p of [parts.bark, parts.leaves, parts.olives]) if (p) p.castShadow = !on;
     aimY = on ? H * 0.25 : H * 0.45;
+    aiming = true;
     if (on) say(`Sap rising with this month's work. Tap again to close.`);
     else say('', 0);
   }
@@ -256,7 +263,7 @@ async function main() {
   const ray = new Raycaster();
   const ndc = new Vector2();
   let down = null;
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  canvas.addEventListener('pointerdown', (e) => { down = e.button === 0 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
   canvas.addEventListener('pointerup', (e) => {
     if (!down) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
@@ -297,9 +304,19 @@ async function main() {
     uniforms.uTime.value = timer.getElapsed();
     land.sky.material.uniforms.time.value = SNAPSHOT ? 0 : timer.getElapsed();
     flow.step(REDUCED ? dt * 0.3 : dt);
-    const dy = (aimY - controls.target.y) * Math.min(1, dt * 3);
-    if (Math.abs(dy) > 1e-5) { controls.target.y += dy; camera.position.y += dy; }
+    if (aiming) {
+      const dy = (aimY - controls.target.y) * Math.min(1, dt * 3);
+      controls.target.y += dy; camera.position.y += dy;
+      if (Math.abs(aimY - controls.target.y) < H * 0.002) aiming = false;
+    }
     controls.update();
+    // Keep the pan around the tree: from the roots to just above the crown.
+    const t = controls.target, before = t.clone();
+    const lim = span * 1.2;
+    t.x = Math.min(sphere.center.x + lim, Math.max(sphere.center.x - lim, t.x));
+    t.z = Math.min(sphere.center.z + lim, Math.max(sphere.center.z - lim, t.z));
+    t.y = Math.min(H * 1.3, Math.max(-H * 0.15, t.y));
+    camera.position.add(t.clone().sub(before));
     renderer.render(scene, camera);
     if (++frames === 3) window.__treeReady = true;
     if (SNAPSHOT && frames > 3) renderer.setAnimationLoop(null);
