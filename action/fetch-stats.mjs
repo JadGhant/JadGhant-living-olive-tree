@@ -7,6 +7,8 @@
 // (Node 22 fetch, node:crypto, node:fs only).
 //
 // Notes on semantics:
+// - Research: ORCID_ID (public iD) -> ORCID public API lists works and DOIs,
+//   Crossref gives is-referenced-by-count per DOI. Both public, no keys.
 // - `user(login:)` is used, never `viewer` (an Actions token has no viewer).
 // - totals.commits = sum(totalCommitContributions) + sum(restrictedContributionsCount).
 //   Private activity is mostly commits, so counting every restricted
@@ -51,7 +53,7 @@ function iso(v, where) {
 }
 
 export function validateStats(s) {
-  exactKeys(s, ['version', 'generatedAt', 'accountCreatedAt', 'totals', 'recent', 'streak', 'monthly', 'repos'], 'root');
+  exactKeys(s, ['version', 'generatedAt', 'accountCreatedAt', 'totals', 'recent', 'streak', 'monthly', 'repos', 'research'], 'root');
   if (s.version !== 1) throw new Error('validation: version must be 1');
   iso(s.generatedAt, 'generatedAt');
   iso(s.accountCreatedAt, 'accountCreatedAt');
@@ -78,6 +80,9 @@ export function validateStats(s) {
     count(r.commits, `repos[${i}].commits`);
     if (r.lastCommitAt !== null) iso(r.lastCommitAt, `repos[${i}].lastCommitAt`);
   });
+  exactKeys(s.research, ['publications', 'citations'], 'research');
+  count(s.research.publications, 'research.publications');
+  count(s.research.citations, 'research.citations');
   if (s.totals.repositories !== s.repos.length) throw new Error('validation: totals.repositories must equal repos.length');
   return s;
 }
@@ -277,9 +282,83 @@ export function monthsQuery(months) {
   return `query($login: String!) { user(login: $login) { ${parts.join(' ')} } }`;
 }
 
+// ----------------------------------------------------------------- research
+
+const ORCID_RE = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
+const ORCID_API = 'https://pub.orcid.org/v3.0';
+const CROSSREF_API = 'https://api.crossref.org/works';
+const CROSSREF_UA = 'JadGhant-living-olive-tree (https://github.com/JadGhant/JadGhant-living-olive-tree)';
+
+/**
+ * GET with retry on network errors, 5xx and 429. Returns the Response
+ * (any other status is returned as is for the caller to judge).
+ */
+async function getWithRetry(label, url, headers, { fetchFn, delays, sleepFn }) {
+  let lastErr;
+  for (let i = 0; i <= delays.length; i++) {
+    try {
+      const res = await fetchFn(url, { method: 'GET', headers });
+      if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
+      return res;
+    } catch (e) {
+      lastErr = e;
+      if (i === delays.length) break;
+      await sleepFn(delays[i]);
+    }
+  }
+  throw new Error(`request "${label}" failed: ${lastErr.message}`);
+}
+
+/** Lowercased, de-duplicated DOIs from an ORCID /works response, plus the group count. */
+export function extractDois(works) {
+  const groups = works && Array.isArray(works.group) ? works.group : [];
+  const dois = new Set();
+  for (const g of groups) {
+    const ids = g && g['external-ids'] && Array.isArray(g['external-ids']['external-id'])
+      ? g['external-ids']['external-id'] : [];
+    for (const id of ids) {
+      if (id && id['external-id-type'] === 'doi' && typeof id['external-id-value'] === 'string') {
+        const v = id['external-id-value'].trim().toLowerCase();
+        if (v) dois.add(v);
+      }
+    }
+  }
+  return { publications: groups.length, dois: [...dois] };
+}
+
+/**
+ * Public research numbers: publications from the ORCID record, citations
+ * summed from Crossref's is-referenced-by-count. No keys, no email address.
+ * Unset ORCID_ID gives zeros without any network call.
+ */
+export async function fetchResearch({
+  orcid, fetchFn = globalThis.fetch, delays = [2000, 5000, 15000], sleepFn = sleep,
+} = {}) {
+  if (!orcid) return { publications: 0, citations: 0 };
+  if (!ORCID_RE.test(orcid)) throw new Error('ORCID_ID has an invalid format');
+  const opts = { fetchFn, delays, sleepFn };
+  const res = await getWithRetry('orcid', `${ORCID_API}/${orcid}/works`, { accept: 'application/json' }, opts);
+  if (!res.ok) throw new Error(`request "orcid" failed: HTTP ${res.status}`);
+  let works;
+  try { works = JSON.parse(await res.text()); } catch { throw new Error('request "orcid" failed: response is not JSON'); }
+  const { publications, dois } = extractDois(works);
+  let citations = 0;
+  for (const doi of dois) {
+    const r = await getWithRetry(`crossref ${doi}`, `${CROSSREF_API}/${encodeURIComponent(doi)}`,
+      { accept: 'application/json', 'user-agent': CROSSREF_UA }, opts);
+    if (r.status === 404) continue; // unknown to Crossref: counts 0
+    if (!r.ok) throw new Error(`request "crossref" failed: HTTP ${r.status}`);
+    let body;
+    try { body = JSON.parse(await r.text()); } catch { throw new Error('request "crossref" failed: response is not JSON'); }
+    const n = body && body.message && body.message['is-referenced-by-count'];
+    if (Number.isInteger(n) && n > 0) citations += n;
+  }
+  return { publications, citations };
+}
+
 // -------------------------------------------------------------- the pipeline
 
-export async function buildStats({ graphql, login, now = new Date() }) {
+export async function buildStats({ graphql, login, now = new Date(), research = { publications: 0, citations: 0 } }) {
   if (!login) throw new Error('GH_LOGIN is not set');
   const { user } = await graphql('user', Q_USER, { login });
   if (!user || !user.id || !user.createdAt) throw new Error(`user "${login}" not found or response incomplete`);
@@ -375,6 +454,7 @@ export async function buildStats({ graphql, login, now = new Date() }) {
     streak: computeStreaks(daily, todayKey),
     monthly: computeMonthly(daily, createdAt, now),
     repos,
+    research: { publications: research.publications, citations: research.citations },
   };
   return validateStats(stats);
 }
@@ -404,13 +484,15 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const token = env.GITHUB_TOKEN || env.GH_TOKEN;
   const login = env.GH_LOGIN || env.GITHUB_REPOSITORY_OWNER;
   const graphql = createClient({ token });
-  const stats = await buildStats({ graphql, login });
+  const research = await fetchResearch({ orcid: env.ORCID_ID });
+  const stats = await buildStats({ graphql, login, research });
   const text = JSON.stringify(stats, null, 2) + '\n';
   if (opts.dryRun) { process.stdout.write(text); return stats; }
   await writeAtomic(opts.out, text);
   const pub = stats.repos.length;
   console.log(`ok contributions=${stats.totals.contributions} commits=${stats.totals.commits} ` +
-    `prs=${stats.totals.mergedPullRequests} releases=${stats.totals.releases} repos=${pub} months=${stats.monthly.length}`);
+    `prs=${stats.totals.mergedPullRequests} releases=${stats.totals.releases} repos=${pub} months=${stats.monthly.length} ` +
+    `pubs=${stats.research.publications} citations=${stats.research.citations}`);
   return stats;
 }
 

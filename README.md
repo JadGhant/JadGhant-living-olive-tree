@@ -45,15 +45,54 @@ one by one.
 |---|---|
 | Total contributions | The tree's size: girth, height and crown |
 | The last 30 days | Its health: leaf colour and density, how much sap flows |
-| Merged pull requests | Olives, ripening with the real season |
+| All my contributions together | Olives on the branches, from green to black |
 | Releases | Blossoms, with extra bloom in spring |
 | Each past month of this year | A glass bottle of oil on the bench, filled by that month's work |
 | Each past year | A large clay jar, sealed and oil-stained when the year was worked |
 | This month | The demijohn at the elder's side, filling as work comes in |
 | A live streak | A small clay lamp burning at the end of the bench |
+| Citations of my research ([ORCID](https://orcid.org/0009-0001-3817-3578)) | Oil soaking into a sealed clay jar at the elder's left |
 
 Fresh oil is green and turns golden with age. Nothing in the scene is written
 in words or numbers: the tree and the oil are the record.
+
+## GitHub contributions, step by step
+
+Think of GitHub as a village notebook. Each time you do a piece of work there,
+GitHub writes one line in your page of the notebook. That line is a
+*contribution*, and it is one green square on your profile.
+
+1. **What counts as one contribution.** Any of these adds one:
+   - a commit (a saved change to code) that lands on a repository's main
+     branch;
+   - opening an issue (a question, bug or idea);
+   - opening a pull request (asking to merge your changes);
+   - reviewing someone's pull request;
+   - opening a discussion;
+   - creating a new repository.
+2. **What does not count.** Commits sitting only on a side branch until they
+   are merged, commits made with an email that is not linked to your account,
+   work inside a fork, stars, and simply reading code.
+3. **Private work.** Work in private repositories counts too, if the owner
+   turns on "Private contributions" in the profile settings. Others then see
+   that a square is green, but never which repository it came from or what was
+   done.
+4. **The calendar.** Each day is a square. The more contributions that day,
+   the darker the green. A day can take up to a day to show up.
+5. **How this olive reads it.** Once a day the workflow in this repository
+   asks GitHub for the same public numbers anyone can see on my profile:
+   contributions per day, per month and per year, merged pull requests and
+   releases. It changes nothing on GitHub and reads no code.
+6. **How the numbers become the scene.** The table above: all contributions
+   become olives, the last 30 days decide how green and full the leaves are,
+   each month fills a bottle of oil, each year a clay jar.
+7. **Research citations.** Citations of my research articles are not GitHub
+   contributions, so the workflow also reads my public ORCID record to find my
+   articles, then asks Crossref how many times each one has been cited. Every
+   citation adds a little oil to the scholar's jar beside the elder.
+
+So every green square on my profile is, in the end, a little more oil in the
+elder's store.
 
 ## How it updates
 
@@ -61,6 +100,8 @@ Once a day a GitHub Action reads my public profile with the built-in
 `GITHUB_TOKEN` (no secrets), refreshes the data and redeploys the page, with a
 new snapshot for my profile. Private contributions are counted only because
 the profile shows them; no private repository names or contents are read.
+The same workflow also reads my public ORCID record and the Crossref citation
+counts for my articles; both are public and need no keys.
 
 This repository holds the page as it runs (`site/`), the stats fetcher and the
 workflow. The tools that produced the models and textures are kept private.

@@ -15,6 +15,8 @@
 //     year was worked, open and clean when it was not;
 //   - the current month is the demijohn at the elder's side, filling as work accrues;
 //   - fresh oil is green and turns golden with age;
+//   - the citations of the owner's research soak into a sealed clay jar at the
+//     elder's left, rising up the clay like oil in porous terracotta;
 //   - a small clay lamp at the bench's end burns while a streak is alive;
 //   - a tap on any vessel lights the oil from within (oil-glow.js).
 //
@@ -22,7 +24,7 @@
 import {
   Group, Mesh, BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, ConeGeometry,
   MeshStandardMaterial, MeshBasicMaterial, Color, Vector2, Vector3, PointLight, AdditiveBlending,
-  CatmullRomCurve3,
+  CatmullRomCurve3, CylinderGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -203,7 +205,9 @@ function readStats(stats) {
   const jars = [...years.entries()].sort((a, b) => a[0] - b[0]).map(([y, c]) => ({ age: cy - y, c, k: c / yref }));
   const current = last ? last.contributions || 0 : 0;
   const streak = (stats && stats.streak && stats.streak.current) || 0;
-  return { bottles, jars, ref, current, streak };
+  const research = (stats && stats.research) || {};
+  const nz = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  return { bottles, jars, ref, current, streak, citations: nz(research.citations), publications: nz(research.publications) };
 }
 
 // Bottle level from a month's work: none leaves it dry, the best month fills it.
@@ -732,6 +736,7 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
   // The elder on a low straw stool between the store and the old tree, the
   // demijohn of this month at his side.
   const face = VIEW - 0.25; // toward the viewer, turned a little toward the tree
+  let scholar = null; // { at, fwd } of the scholar's jar, for ?look=scholar
   {
     const fwd = new Vector3(Math.cos(face), 0, Math.sin(face));
     group.add(place(new Mesh(stoolP.geo, stoolP.mat), {
@@ -760,6 +765,79 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
     }
     group.add(g);
     vessels.push(g);
+
+    // The scholar's jar at his left hand, mirrored from the demijohn: the
+    // citations of the owner's research soak into the clay of a sealed jar.
+    if (data.publications > 0) {
+      const sp = elderAt.clone().addScaledVector(right, -0.7).addScaledVector(fwd, 0.2);
+      const gy = height(sp.x, sp.z);
+      scholar = { at: new Vector3(sp.x, gy, sp.z), fwd };
+      const S = 0.5;
+      const sg = new Group();
+      sg.position.set(sp.x, gy - 0.02, sp.z);
+      sg.rotation.y = rng() * 6.28;
+      sg.scale.setScalar(S);
+      const clay = jarP.mat.clone();
+      clay.color.setRGB(0.94, 0.8, 0.72); // a little warmer than the yearly jars
+      const jar = new Mesh(jarP.geo, clay);
+      jar.castShadow = jar.receiveShadow = true;
+      sg.add(jar);
+
+      // Seal: a flat disc of darker clay on the rim with a small olive on top (an emblem, no text).
+      const pos = jarP.geo.getAttribute('position');
+      const rim = [];
+      for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0.94) rim.push(Math.hypot(pos.getX(i), pos.getZ(i)));
+      rim.sort((a, b) => a - b);
+      const rimR = rim.length ? rim[Math.floor(rim.length * 0.9)] : 0.12;
+      const sealMat = new MeshStandardMaterial({ color: 0x6b3a22, roughness: 0.9, metalness: 0 });
+      const seal = new Mesh(new CylinderGeometry(rimR * 1.08, rimR * 1.12, 0.045, 28), sealMat);
+      seal.position.y = 1.0 + 0.0225;
+      seal.castShadow = true;
+      sg.add(seal);
+      const olive = new Mesh(new SphereGeometry(1, 16, 12),
+        new MeshStandardMaterial({ color: 0x2f3a14, roughness: 0.45, metalness: 0 }));
+      olive.scale.set(rimR * 0.13, rimR * 0.2, rimR * 0.13);
+      olive.position.y = 1.045 + rimR * 0.16;
+      olive.castShadow = true;
+      sg.add(olive);
+      group.add(sg);
+      vessels.push(sg);
+
+      // Oil in the clay: a shell a hair larger than the jar, darkest at the
+      // foot and fading out at a ragged tide line, the way oil wicks up
+      // porous terracotta. The jar geometry spans y 0..1, so the level is in
+      // the shell's own space and survives any later move of the setting.
+      if (data.citations > 0) {
+        const frac = 0.12 + 0.78 * Math.min(1, Math.log1p(data.citations) / Math.log1p(150));
+        const col = new Color(0x3b2a12); // oil-darkened clay, a deep olive brown
+        const stainMat = new MeshStandardMaterial({
+          color: col, emissive: oilColour(14), emissiveIntensity: 0, roughness: 0.32, metalness: 0,
+          transparent: true, opacity: 0.7, depthWrite: false,
+          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+        });
+        stainMat.onBeforeCompile = (sh) => {
+          sh.uniforms.uLevel = { value: frac };
+          sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vJarP;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJarP = position;');
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vJarP;\nuniform float uLevel;')
+            .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+              float ang = atan(vJarP.z, vJarP.x);
+              float edge = uLevel + 0.03 * sin(ang * 3.0 + 1.3) + 0.018 * sin(ang * 7.0 + 0.4) + 0.008 * sin(ang * 17.0);
+              float soak = 1.0 - smoothstep(edge - 0.09, edge + 0.01, vJarP.y);
+              soak *= 0.75 + 0.25 * (1.0 - smoothstep(0.0, uLevel, vJarP.y));
+              if (soak < 0.01) discard;
+              diffuseColor.a *= soak;`);
+        };
+        const stain = new Mesh(jarP.geo, stainMat);
+        stain.scale.setScalar(1.004);
+        stain.position.y = 0.5 * (1 - 1.004); // grow around the jar's centre
+        stain.renderOrder = 1;
+        sg.add(stain);
+        oils.push(stain);
+      }
+    }
   }
 
   // ---- a tap on any vessel lights the oil from within (see oil-glow.js).
@@ -791,7 +869,7 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
     });
   }
 
-  // Inspection views for local checks: ?look=store, jars, elder, wall, steps or low
+  // Inspection views for local checks: ?look=store, jars, elder, scholar, wall, steps or low
   // (a grazing view of the tree's foot from the downhill side).
   const look = new URLSearchParams(location.search).get('look');
   if (controls && look) {
@@ -807,6 +885,8 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
       view(up(mid, 0.5), up(mid, 1.6).addScaledVector(out, 3.2));
     } else if (look === 'elder') {
       view(up(elderAt, 0.7), up(elderAt, 1.0).add(new Vector3(Math.cos(face) * 3.2, 0, Math.sin(face) * 3.2)));
+    } else if (look === 'scholar' && scholar) {
+      view(up(scholar.at, 0.28), up(scholar.at, 0.55).addScaledVector(scholar.fwd, 1.5));
     } else if (look === 'wall') {
       const [x, z] = toWorld(Rw - 0.5, 0);
       view(new Vector3(x, 0.9, z), new Vector3(x - bx * 5, 1.4, z - bz * 5));
