@@ -13,18 +13,7 @@ the roots. Tap the oil to see it glow.
 
 ## Why an olive tree
 
-Hi, I am Jad Ghantous, an engineer with an M.Sc. in Environmental and Land
-Engineering from the Politecnico di Torino. I work as a geospatial AI engineer,
-and before that I was a researcher in geomatics engineering at the same
-university. I come from Amioun, in the Koura district of North Lebanon, a land
-of olive groves, and I have loved olive trees and olive oil for as long as I
-can remember.
-
-This project turns my contributions into something living. Each commit helps a
-mythical olive tree flourish in a Mediterranean village, inspired by the
-ancient olive trees of Lebanon and its mountain villages. Lebanon is home to
-some of the oldest olive trees in the world, such as the "Sisters of Noah" of
-Bechealeh, believed to be thousands of years old.
+It is the tree closes to my heart being from Amioun, Lebanon
 
 ## The scene
 
