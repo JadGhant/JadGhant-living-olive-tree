@@ -3,7 +3,7 @@
 // wood that grows from its pruned stubs, and the ribbons of living bark that
 // feed it, vivid when recent work keeps the tree healthy.
 // Built by Eng. Jad Ghantous
-import { Box3, Group, Vector3, Raycaster } from 'three';
+import { Box3, BufferAttribute, Group, Vector3, Raycaster } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -31,6 +31,17 @@ export async function loadAncestor({ model = 'mythical', height, rotation = 0, l
 
   let mesh = null;
   inner.traverse((o) => { if (o.isMesh) { mesh = o; o.castShadow = o.receiveShadow = true; } });
+  // A limb whose thick end hung loose in the crown is left out here, not in the
+  // file: mythical.json lists its triangles as runs [first, count].
+  if (meta.prune) {
+    const src = mesh.geometry.index.array, keep = new Uint8Array(src.length / 3).fill(1);
+    for (const [t, c] of meta.prune) keep.fill(0, t, t + c);
+    let n = 0;
+    for (let t = 0; t < keep.length; t++) n += keep[t];
+    const dst = new src.constructor(n * 3);
+    for (let t = 0, j = 0; t < keep.length; t++) if (keep[t]) { dst[j++] = src[t * 3]; dst[j++] = src[t * 3 + 1]; dst[j++] = src[t * 3 + 2]; }
+    mesh.geometry.setIndex(new BufferAttribute(dst, 1));
+  }
   const material = mesh.material;
   // Tripo exports a metalness map with metalness 1; wood is not metal, and the
   // map made the sunlit bark mirror the warm sky like brass.
