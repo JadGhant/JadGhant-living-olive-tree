@@ -125,6 +125,31 @@ function oilBody(profile, level, floor, colour) {
   return m;
 }
 
+// A flat-capped slice of a vessel's oil volume between two levels: the band the
+// difference view shows between yesterday's level and today's. Slightly wider
+// than the oil so it never z-fights with it. Hidden until the view opens.
+function oilBand(profile, lo, hi, colour) {
+  const bands = profile.length;
+  const rAt = (y) => Math.max(0.002, profile[Math.min(bands - 1, Math.max(0, Math.floor(y * bands)))] * 0.9);
+  const top = hi + 0.003;
+  const pts = [new Vector2(0, lo), new Vector2(rAt(lo), lo)];
+  for (let k = 0; k < bands; k++) {
+    const y = (k + 0.5) / bands;
+    if (y <= lo) continue;
+    if (y >= top) break;
+    pts.push(new Vector2(rAt(y), y));
+  }
+  pts.push(new Vector2(rAt(hi), top), new Vector2(0, top));
+  const m = new Mesh(new LatheGeometry(pts, 32), new MeshBasicMaterial({
+    color: colour, transparent: true, opacity: 0, toneMapped: false, fog: false,
+  }));
+  m.renderOrder = 1;
+  m.visible = false;
+  m.userData.diffBand = true;
+  m.material.userData.diffKeep = true; // stays green or red: diffview.js leaves it out of the grey look
+  return m;
+}
+
 // Turns the Tripo bottle's baked opaque glass into clear glass while keeping
 // its cork, wire and basket: glass is told apart from them by colour (white
 // or green in the texture; cork and wicker are brown).
@@ -195,7 +220,7 @@ function readStats(stats) {
   const ref = Math.max(1, ...past.map((m) => m.contributions || 0));
   const bottles = past
     .filter((m) => Number(m.month.slice(0, 4)) === cy)
-    .map((m) => ({ age: cm - Number(m.month.slice(5, 7)), c: m.contributions || 0 }));
+    .map((m) => ({ month: m.month, age: cm - Number(m.month.slice(5, 7)), c: m.contributions || 0 }));
   const years = new Map();
   for (const m of past) {
     const y = Number(m.month.slice(0, 4));
@@ -249,7 +274,7 @@ const STAIRS_AT = [[], [-12, 30], [18, -40], [-24, 45]];
  * camera distance; controls: OrbitControls, held to an arc in front of the
  * wall. Returns a Group to add to the scene.
  */
-export async function buildSetting({ stats, span, H, dist, controls, replaces = [] }) {
+export async function buildSetting({ stats, prev = null, span, H, dist, controls, replaces = [] }) {
   const rng = makeRng('JadGhant/setting');
   const group = new Group();
   group.name = 'setting';
@@ -680,6 +705,8 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
 
   // The bench and the year's bottles on it, January on the left as seen from the front.
   const vessels = [], oils = [];
+  const oilBands = []; // difference view: oil added (green) or lost (red) since the earlier stats
+  const prevMonth = new Map(((prev && prev.monthly) || []).map((m) => [m.month, m.contributions || 0]));
   const BENCH_H = 0.46, benchLen = Math.max(1.6, 0.2 * data.bottles.length + 0.5);
   const right = new Vector3(out.z, 0, -out.x); // the viewer's right when facing the store
   {
@@ -705,6 +732,14 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
     g.add(glass);
     const level = bottleLevel(b.c, data.ref);
     if (level > 0) { const o = oilBody(bottleProf, level, 0.03, oilColour(b.age)); g.add(o); oils.push(o); }
+    if (prev) {
+      const before = bottleLevel(prevMonth.get(b.month) || 0, data.ref);
+      if (Math.abs(level - before) > 1e-4) {
+        const band = oilBand(bottleProf, Math.max(0.03, Math.min(level, before)), Math.max(level, before), level > before ? '#3fb950' : '#cf222e');
+        g.add(band);
+        oilBands.push(band);
+      }
+    }
     group.add(g);
     vessels.push(g);
   });
@@ -757,11 +792,37 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
     g.add(shell);
     // The basket hides the lower body, so the level shows on the glass
     // shoulder above it: any work this month already shows as a sliver.
-    const fill = clamp01(data.current / data.ref);
+    const demiLevel = (c) => 0.5 + 0.34 * Math.sqrt(clamp01(c / data.ref));
+    const demiProf = innerProfile(demiP.geo, 48, 0.12);
     if (data.current > 0) {
-      const o = oilBody(innerProfile(demiP.geo, 48, 0.12), 0.5 + 0.34 * Math.sqrt(fill), 0.04, oilColour(0));
+      const o = oilBody(demiProf, demiLevel(data.current), 0.04, oilColour(0));
       g.add(o);
       oils.push(o);
+    }
+    // With earlier stats (prev): the band between yesterday's level and today's for
+    // the difference view, and the demijohn that whatsnew.js fills from one to the other.
+    if (prev) {
+      const pl = prev.monthly && prev.monthly[prev.monthly.length - 1];
+      const sl = stats.monthly && stats.monthly[stats.monthly.length - 1];
+      const before = pl && sl && pl.month === sl.month ? Math.max(0, pl.contributions || 0) : 0;
+      const from = before > 0 ? demiLevel(before) : 0.04, to = data.current > 0 ? demiLevel(data.current) : 0.04;
+      if (Math.abs(to - from) > 1e-4) {
+        const band = oilBand(demiProf, Math.min(from, to), Math.max(from, to), to > from ? '#3fb950' : '#cf222e');
+        g.add(band);
+        oilBands.push(band);
+      }
+      if (data.current > 0 && to > from) {
+        const o = oils[oils.length - 1];
+        group.userData.demijohn = {
+          oil: o, anchor: g, from, to,
+          setLevel(f) {
+            const tmp = oilBody(demiProf, from + (to - from) * f, 0.04, oilColour(0));
+            o.geometry.dispose();
+            o.geometry = tmp.geometry;
+            tmp.material.dispose();
+          },
+        };
+      }
     }
     group.add(g);
     vessels.push(g);
@@ -850,6 +911,7 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
       lightAt: benchAt.clone().setY(benchTop + 0.6).addScaledVector(out, 0.5),
     });
     group.add(glow.object);
+    group.userData.oilGlow = glow; // main.js closes it when the difference view opens
     if (new URLSearchParams(location.search).has('glow')) glow.set(true);
   }
 
@@ -906,6 +968,6 @@ export async function buildSetting({ stats, span, H, dist, controls, replaces = 
     controls.update();
   }
 
-  group.userData = { wall: Rw, hill: Rhill, H };
+  group.userData = { ...group.userData, wall: Rw, hill: Rhill, H, oilBands };
   return group;
 }

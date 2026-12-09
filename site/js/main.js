@@ -16,6 +16,7 @@ import { buildFlow } from './flow.js';
 import { buildLandscape } from './landscape.js';
 import { makeEarthTextures, buildSoilDressing } from './soil.js';
 import { buildSetting } from './setting.js';
+import { diffU, patchGrey, stepGrey } from './diffview.js';
 
 const params = new URLSearchParams(location.search);
 const SNAPSHOT = params.has('snapshot');
@@ -28,12 +29,46 @@ const fromAngles = (az, el) => new Vector3(Math.cos(el) * Math.cos(az), Math.sin
 const SKY_SUN = fromAngles(SUN_AZ, (5 * Math.PI) / 180);
 const LIGHT_DIR = fromAngles(SUN_AZ, (13 * Math.PI) / 180);
 
+// Test data (lab page, rewind slider) and the earlier stats for "what changed".
+// The dev parts run only when the matching URL parameter is present.
+function readLab(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key));
+    return v && v.totals ? v : null;
+  } catch { return null; }
+}
+async function fetchStats(spec) {
+  if (spec === 'lab-today') return readLab('olive-lab-today');
+  if (spec === 'lab-prev') return readLab('olive-lab-prev');
+  if (!/^[\w\-/]+\.json$/.test(spec) || spec.includes('..')) return null;
+  try {
+    const res = await fetch(`data/${spec}`, { cache: 'no-store' });
+    return res.ok ? await res.json() : null;
+  } catch { return null; }
+}
+
 async function loadStats() {
   // Optional ?data=fake/c2000.json for local testing; only plain relative paths.
-  const alt = params.get('data');
-  const path = alt && /^[\w\-/]+\.json$/.test(alt) && !alt.includes('..') ? `data/${alt}` : 'data/stats.json';
+  // ?data=lab reads the lab page's "today" set; ?history=fake&day=N or
+  // ?history=lab&day=1|2 pick a day of the rewind slider.
+  let alt = params.get('data');
+  const hist = params.get('history');
+  if (hist) {
+    const day = Number(params.get('day')) || (hist === 'fake' ? 7 : 2);
+    if (hist === 'fake') alt = `fake/day-${Math.min(7, Math.max(1, day))}.json`;
+    else alt = day === 1 ? 'lab-prev' : 'lab-today';
+  } else if (alt === 'lab') alt = 'lab-today';
+  if (alt) {
+    const s = await fetchStats(alt);
+    if (s) return s;
+    if (alt.startsWith('lab')) return fetchStatsDefault();
+  }
+  return fetchStatsDefault();
+}
+
+async function fetchStatsDefault() {
   try {
-    const res = await fetch(path, { cache: 'no-store' });
+    const res = await fetch('data/stats.json', { cache: 'no-store' });
     if (!res.ok) throw new Error(String(res.status));
     return await res.json();
   } catch {
@@ -112,8 +147,37 @@ function ghost(mat, on, opacity) {
   mat.needsUpdate = true;
 }
 
+// The earlier stats must look like stats.json, or the page ignores them.
+function validPrev(p, stats) {
+  const num = (v) => Number.isFinite(v) && v >= 0;
+  try {
+    if (!p || typeof p !== 'object' || !Array.isArray(p.repos) || !Array.isArray(p.monthly)) return false;
+    if (!['contributions', 'commits', 'mergedPullRequests', 'releases'].every((k) => num(p.totals[k]))) return false;
+    if (!num(p.recent.contributions30d) || !num(p.recent.activeDays30d) || !num(p.streak.current)) return false;
+    if (!p.monthly.every((m) => typeof m.month === 'string' && num(m.contributions))) return false;
+    if (!p.repos.every((r) => r && typeof r.id === 'string' && num(r.commits))) return false;
+    // It must be older than today's data.
+    return !(Date.parse(p.generatedAt) >= Date.parse(stats.generatedAt));
+  } catch { return false; }
+}
+
+// The earlier stats: ?prev=lab or ?prev=fake/day-1.json for local tests, otherwise
+// data/prev.json (written by the daily build). Missing or invalid: no "what changed".
+async function loadPrev(stats) {
+  const spec = params.get('prev');
+  if (spec) return fetchStats(spec === 'lab' ? 'lab-prev' : spec);
+  if (SNAPSHOT || params.has('data') || params.has('history')) return null;
+  try {
+    const res = await fetch('data/prev.json', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const p = await res.json();
+    return validPrev(p, stats) ? p : null;
+  } catch { return null; }
+}
+
 async function main() {
   const stats = await loadStats();
+  const prevStats = await loadPrev(stats);
   const g = deriveGrowth(stats);
   const season = seasonFor(params.has('month') ? new Date(2026, Number(params.get('month')) - 1, 15) : new Date());
   // Olives hang all year, a natural mix from green to black; only the
@@ -298,7 +362,50 @@ async function main() {
     idle = setTimeout(() => { controls.autoRotate = !REDUCED; }, 9000);
   });
   controls.update();
-  scene.add(await buildSetting({ stats, span, H, dist, controls, replaces: [ground, contact, dressing, land.objects[1]] }));
+  const setting = await buildSetting({ stats, prev: prevStats, span, H, dist, controls, replaces: [ground, contact, dressing, land.objects[1]] });
+  scene.add(setting);
+
+  // "What changed": a soft animation on open and the difference view, when
+  // earlier stats exist. Any failure here leaves the page as it was.
+  let wn = null, diffOn = false, diffBtn = null;
+  if (prevStats) {
+    try {
+      const { buildWhatsNew } = await import('./whatsnew.js');
+      wn = buildWhatsNew({
+        stats, prev: prevStats, g, skel, parts, setting, barkBranches: ANCESTOR ? skel.branches.filter((b) => b.kind !== 'trunk') : skel.branches,
+        animate: !SNAPSHOT && !REDUCED, loop: params.has('loop'), at: params.has('wnat') ? Number(params.get('wnat')) : null,
+      });
+    } catch (e) { console.warn('what changed: skipped', e); wn = null; }
+  }
+  if (wn) {
+    scene.add(wn.group);
+    if (params.has('prev')) window.__wn = wn; // dev checks only
+    // Every material learns the grey look once, so the view never recompiles a shader.
+    patchGrey(scene);
+    if (!document.body.classList.contains('village')) {
+      new MutationObserver((_, ob) => {
+        if (document.body.classList.contains('village')) { patchGrey(scene); ob.disconnect(); }
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
+    const lk = params.get('look'); // ?look=shoot or ?look=oil: close view of what is new
+    if ((lk === 'shoot' || lk === 'oil') && wn.focus[lk]) {
+      const c = wn.focus[lk], dir = camera.position.clone().sub(controls.target).normalize();
+      controls.target.copy(c);
+      camera.position.copy(c).addScaledVector(dir, lk === 'oil' ? 1.3 : dist * (Number(params.get('lz')) || 0.14));
+      controls.update();
+    }
+    if (!SNAPSHOT) {
+      const { mountDiffButton } = await import('./diffbutton.js');
+      diffBtn = mountDiffButton({ changed: wn.changed, onToggle: () => setDiff(!diffOn) });
+    }
+  }
+  // Concept 2: the rewind slider (dev only); keeps the camera across reloads.
+  let restored = false;
+  if (params.has('history')) {
+    const rw = await import('./rewind.js');
+    restored = rw.restoreCamera(camera, controls);
+    rw.mountRewind({ params, camera, controls });
+  }
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -311,6 +418,7 @@ async function main() {
   let aimY = target.y;
   let aiming = false; // only while the sap view opens or closes, so panning stays free
   function setSap(on) {
+    if (on && diffOn) setDiff(false); // one view at a time
     sapOn = on;
     contact.visible = !on;
     dressing.visible = !on;
@@ -328,6 +436,21 @@ async function main() {
     aiming = true;
   }
 
+  // The difference view: everything greys, only what changed turns green. It
+  // never overlaps the sap view or the oil glow: opening either closes it, and
+  // opening it closes them.
+  function setDiff(on) {
+    if (!wn || on === diffOn) return;
+    if (on) {
+      if (sapOn) setSap(false);
+      const glow = setting.userData.oilGlow;
+      if (glow && glow.on) glow.set(false);
+      wn.finish(); // show today's final state, then grey it
+    }
+    diffOn = on;
+    if (diffBtn) diffBtn.set(on);
+  }
+
   // A tap (not a drag) on the tree opens the sap flow; another tap closes it.
   const ray = new Raycaster();
   const ndc = new Vector2();
@@ -338,6 +461,7 @@ async function main() {
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     const quick = performance.now() - down.t < 450;
     down = null;
+    if (e.defaultPrevented && diffOn) setDiff(false); // the tap lit the oil
     if (moved > 6 || !quick || e.defaultPrevented) return; // defaultPrevented: the tap was on the oil
     if (sapOn) { setSap(false); return; }
     const rect = canvas.getBoundingClientRect();
@@ -345,14 +469,19 @@ async function main() {
     ray.setFromCamera(ndc, camera);
     if (ray.intersectObjects([parts.bark, parts.leaves, ...(anc ? [anc.object] : [])], true).length) setSap(true);
   });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && sapOn) setSap(false); });
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (sapOn) setSap(false);
+    if (diffOn) setDiff(false);
+  });
   if (params.get('view') === 'sap') setTimeout(() => setSap(true), 0);
+  if (wn && params.has('diff')) { setDiff(true); stepGrey(0, true, true); } // dev: open with the difference view on
 
   // Wind grows with health: a lively tree moves more.
   const windBase = 0.012 * Math.sqrt(H) * (0.6 + 0.6 * g.health);
   uniforms.uWind.value = SNAPSHOT ? 0 : windBase * (REDUCED ? 0.3 : 1);
 
-  const introMs = SNAPSHOT || REDUCED ? 0 : 5200;
+  const introMs = SNAPSHOT || REDUCED || restored ? 0 : 5200;
   uniforms.uGrow.value = introMs ? 0 : 1.2;
   const timer = new Timer();
   const t0 = performance.now();
@@ -372,6 +501,11 @@ async function main() {
     uniforms.uTime.value = timer.getElapsed();
     land.sky.material.uniforms.time.value = SNAPSHOT ? 0 : timer.getElapsed();
     flow.step(REDUCED ? dt * 0.3 : dt);
+    if (wn) {
+      const b = document.body.classList;
+      wn.update(tnow / 1000, (b.contains('ready') && b.contains('village')) || b.contains('loader-timeout'));
+      if (diffOn || diffU.uGrey.value > 0) { stepGrey(dt, diffOn, REDUCED); wn.updateView(); }
+    }
     if (aiming) {
       const dy = (aimY - controls.target.y) * Math.min(1, dt * 3);
       controls.target.y += dy; camera.position.y += dy;

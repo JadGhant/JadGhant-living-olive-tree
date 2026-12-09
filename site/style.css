@@ -165,3 +165,54 @@ body:not(.village):not(.loader-timeout) .credit, body:not(.village):not(.loader-
 
 
 
+
+/* "What changed" button: a small round button above the credit, in the light page's wood brown.
+   Built by Eng. Jad Ghantous */
+.diffbtn {
+  position: fixed;
+  right: 26px;
+  bottom: 62px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid #6b5a45;
+  background: rgba(233, 236, 228, 0.9);
+  color: #6b5a45;
+  cursor: pointer;
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.2s ease, background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+body.ready.village .diffbtn,
+body.loader-timeout .diffbtn { opacity: 1; pointer-events: auto; }
+.diffbtn svg { display: block; }
+.diffbtn .old { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.diffbtn .new { fill: currentColor; fill-opacity: 0.55; stroke: currentColor; stroke-width: 1.6; transition: fill 0.3s ease, stroke 0.3s ease, fill-opacity 0.3s ease; }
+.diffbtn:focus-visible { outline: 2px solid #6b5a45; outline-offset: 3px; }
+.diffbtn:hover { background: rgba(245, 247, 240, 0.97); }
+/* Something changed: a soft green pulse, the colour of gains in the difference view. */
+.diffbtn.live { border-color: #2da44e; color: #6b5a45; animation: diff-pulse 2.8s ease-in-out infinite; }
+.diffbtn.live .new { fill: #2da44e; stroke: #2da44e; fill-opacity: 0.7; }
+/* A quiet day: dull, no pulse. */
+body.ready.village .diffbtn.quiet, body.loader-timeout .diffbtn.quiet { opacity: 0.5; }
+.diffbtn.on { background: #6b5a45; color: #e9ece4; border-color: #6b5a45; animation: none; }
+.diffbtn.on .new { fill: #2da44e; stroke: #2da44e; fill-opacity: 1; }
+body.snapshot .diffbtn { display: none; }
+@keyframes diff-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(63, 185, 80, 0); }
+  50% { box-shadow: 0 0 0 7px rgba(63, 185, 80, 0.16), 0 0 14px 2px rgba(63, 185, 80, 0.28); }
+}
+@media (max-width: 560px) {
+  /* The credit is centred along the bottom here, so the button sits above its right end. */
+  .diffbtn { right: 16px; bottom: 56px; width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .diffbtn { transition: none; }
+  .diffbtn.live { animation: none; box-shadow: 0 0 0 5px rgba(63, 185, 80, 0.16), 0 0 10px 1px rgba(63, 185, 80, 0.25); }
+}
+.diffbtn.quiet.on .new { fill: #e9ece4; stroke: #e9ece4; fill-opacity: 0.8; }

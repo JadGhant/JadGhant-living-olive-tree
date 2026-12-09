@@ -11,6 +11,10 @@ work, and the oil it gives is stored beside it.
 Drag to look around, right-drag to move. Tap the tree to see its sap rise from
 the roots. Tap the oil to see it glow.
 
+**What changed:** on opening, whatever is new since yesterday (a repository's
+shoot, new olives, this month's oil) shows itself softly. The small round
+button at the bottom right greys the scene and shows only what changed in red.
+
 ## Why an olive tree
 
 It is the tree closes to my heart being from Amioun, Lebanon

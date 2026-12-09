@@ -14,6 +14,11 @@
 //   Private activity is mostly commits, so counting every restricted
 //   contribution as a commit is an APPROXIMATION (it can include private
 //   PRs, issues and reviews).
+// - History: before writing, the live data/history.json is fetched from the Pages
+//   site (404 or a bad answer: start fresh). It holds one compact record per UTC
+//   day (last 400); today's record replaces any earlier one of the same date.
+//   data/prev.json is today's stats overridden by the latest record dated
+//   BEFORE today, so several deploys in one day always compare with yesterday.
 // - Private work cannot be listed per repository. Each calendar month with
 //   restricted contributions becomes one synthetic repo entry
 //   (id = sha256("priv:YYYY-MM")); with more than 48 such months they are
@@ -459,6 +464,167 @@ export async function buildStats({ graphql, login, now = new Date(), research = 
   return validateStats(stats);
 }
 
+// ------------------------------------------------------------------ history
+
+export const HISTORY_KEEP = 400;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * One compact day. repos are arrays [id, createdAt, commits, lastCommitAt] to
+ * keep the file small; month is the newest entry of stats.monthly (or null).
+ */
+export function toRecord(stats) {
+  const last = stats.monthly[stats.monthly.length - 1];
+  return {
+    date: stats.generatedAt.slice(0, 10),
+    at: stats.generatedAt,
+    totals: { ...stats.totals },
+    recent: { ...stats.recent },
+    streak: { ...stats.streak },
+    month: last ? { month: last.month, contributions: last.contributions } : null,
+    repos: stats.repos.map((r) => [r.id, r.createdAt, r.commits, r.lastCommitAt]),
+    research: { ...stats.research },
+  };
+}
+
+/** True when a record read from history.json has exactly the shape toRecord writes. */
+export function isRecord(r) {
+  try {
+    exactKeys(r, ['date', 'at', 'totals', 'recent', 'streak', 'month', 'repos', 'research'], 'record');
+    if (typeof r.date !== 'string' || !DATE_RE.test(r.date) || Number.isNaN(Date.parse(`${r.date}T00:00:00Z`))) return false;
+    iso(r.at, 'at');
+    exactKeys(r.totals, ['contributions', 'commits', 'mergedPullRequests', 'releases', 'repositories'], 'totals');
+    for (const k of Object.keys(r.totals)) count(r.totals[k], k);
+    exactKeys(r.recent, ['contributions30d', 'activeDays30d'], 'recent');
+    for (const k of Object.keys(r.recent)) count(r.recent[k], k);
+    exactKeys(r.streak, ['current', 'longest'], 'streak');
+    for (const k of Object.keys(r.streak)) count(r.streak[k], k);
+    if (r.month !== null) {
+      exactKeys(r.month, ['month', 'contributions'], 'month');
+      if (typeof r.month.month !== 'string' || !MONTH_RE.test(r.month.month)) return false;
+      count(r.month.contributions, 'month.contributions');
+    }
+    if (!Array.isArray(r.repos)) return false;
+    for (const x of r.repos) {
+      if (!Array.isArray(x) || x.length !== 4 || typeof x[0] !== 'string' || !ID_RE.test(x[0])) return false;
+      iso(x[1], 'repo.createdAt');
+      count(x[2], 'repo.commits');
+      if (x[3] !== null) iso(x[3], 'repo.lastCommitAt');
+    }
+    exactKeys(r.research, ['publications', 'citations'], 'research');
+    count(r.research.publications, 'publications');
+    count(r.research.citations, 'citations');
+    return true;
+  } catch { return false; }
+}
+
+/** Keeps the valid records, one per date (the last one wins), oldest first. */
+export function cleanHistory(raw) {
+  if (!Array.isArray(raw)) return [];
+  const byDate = new Map();
+  for (const r of raw) if (isRecord(r)) byDate.set(r.date, r);
+  return [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+/** Replaces today's record if there is one, else appends; keeps the newest `keep` days. */
+export function mergeHistory(history, record, keep = HISTORY_KEEP) {
+  const out = cleanHistory(history).filter((r) => r.date !== record.date);
+  out.push(record);
+  out.sort((a, b) => (a.date < b.date ? -1 : 1));
+  return out.slice(-keep);
+}
+
+/** The latest record dated strictly before todayKey, or null. */
+export function pickPrevious(history, todayKey) {
+  let best = null;
+  for (const r of history) if (r.date < todayKey && (!best || r.date > best.date)) best = r;
+  return best;
+}
+
+/**
+ * A full stats-shaped object for the day of `rec`: today's stats overridden by
+ * the record's fields. monthly keeps today's list but ends at the record's
+ * month (later months did not exist yet) with the record's value.
+ */
+export function buildPrev(stats, rec) {
+  let monthly = stats.monthly.map((m) => ({ ...m }));
+  if (rec.month) {
+    monthly = monthly.filter((m) => m.month <= rec.month.month);
+    const at = monthly.findIndex((m) => m.month === rec.month.month);
+    if (at >= 0) monthly[at].contributions = rec.month.contributions;
+    else monthly.push({ month: rec.month.month, contributions: rec.month.contributions });
+  }
+  const prev = {
+    version: stats.version,
+    generatedAt: rec.at,
+    accountCreatedAt: stats.accountCreatedAt,
+    totals: { ...rec.totals, repositories: rec.repos.length },
+    recent: { ...rec.recent },
+    streak: { ...rec.streak },
+    monthly,
+    repos: rec.repos.map(([id, createdAt, commits, lastCommitAt]) => ({ id, createdAt, commits, lastCommitAt })),
+    research: { ...rec.research },
+  };
+  return validateStats(prev);
+}
+
+/** Where the live history lives: HISTORY_URL, else the repository's GitHub Pages address. */
+export function historyUrl(env) {
+  if (env.HISTORY_URL) return env.HISTORY_URL;
+  const repo = env.GITHUB_REPOSITORY;
+  if (!repo || !repo.includes('/')) return null;
+  const [owner, name] = repo.split('/');
+  const host = `${owner.toLowerCase()}.github.io`;
+  return name.toLowerCase() === host ? `https://${host}/data/history.json` : `https://${host}/${name}/data/history.json`;
+}
+
+/**
+ * Fetches the live history. A 404, a bad status, a timeout or an unreadable
+ * body all mean "start fresh" ([]); network errors and 5xx answers are tried
+ * three times first, because losing the history by accident is the one cost.
+ */
+export async function loadHistory(url, { fetchFn = globalThis.fetch, sleepFn = sleep, delays = [1000, 3000], log = console.warn } = {}) {
+  if (!url) return [];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const sep = url.includes('?') ? '&' : '?';
+      const res = await fetchFn(`${url}${sep}t=${Date.now()}`, { headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(15000) });
+      if (res.status === 404) { log('history: none published yet, starting fresh'); return []; }
+      if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) { log(`history: HTTP ${res.status}, starting fresh`); return []; }
+      let body;
+      try { body = JSON.parse(await res.text()); } catch { log('history: not valid JSON, starting fresh'); return []; }
+      if (!Array.isArray(body)) { log('history: not an array, starting fresh'); return []; }
+      const clean = cleanHistory(body);
+      if (clean.length < body.length) log(`history: dropped ${body.length - clean.length} invalid or duplicate record(s)`);
+      return clean;
+    } catch (e) {
+      if (attempt >= delays.length) { log(`history: unreachable (${e.message}), starting fresh`); return []; }
+      await sleepFn(delays[attempt]);
+    }
+  }
+}
+
+/**
+ * Writes history.json (today's record merged in) and prev.json (the latest day
+ * before today) beside stats.json. With no earlier day, prev.json is removed
+ * so a stale one from a local run never ships. Returns { history, prev }.
+ */
+export async function updateHistory({ stats, dir, url, fetchFn, sleepFn, delays, log = console.warn }) {
+  const old = await loadHistory(url, { fetchFn, sleepFn, delays, log });
+  const history = mergeHistory(old, toRecord(stats));
+  await writeAtomic(path.join(dir, 'history.json'), JSON.stringify(history) + '\n');
+  const rec = pickPrevious(history, stats.generatedAt.slice(0, 10));
+  let prev = null;
+  if (rec) {
+    try { prev = buildPrev(stats, rec); } catch (e) { log(`history: previous day unusable (${e.message}), no prev.json`); }
+  }
+  const prevFile = path.join(dir, 'prev.json');
+  if (prev) await writeAtomic(prevFile, JSON.stringify(prev, null, 2) + '\n');
+  else await fs.rm(prevFile, { force: true });
+  return { history, prev };
+}
+
 // ---------------------------------------------------------------------- cli
 
 export async function writeAtomic(file, text) {
@@ -479,7 +645,7 @@ function parseArgs(argv) {
   return o;
 }
 
-export async function main(argv = process.argv.slice(2), env = process.env) {
+export async function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
   const opts = parseArgs(argv);
   const token = env.GITHUB_TOKEN || env.GH_TOKEN;
   const login = env.GH_LOGIN || env.GITHUB_REPOSITORY_OWNER;
@@ -489,6 +655,11 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const text = JSON.stringify(stats, null, 2) + '\n';
   if (opts.dryRun) { process.stdout.write(text); return stats; }
   await writeAtomic(opts.out, text);
+  // Yesterday's data for the "what changed" view. Never fails the deploy.
+  try {
+    const { history, prev } = await updateHistory({ stats, dir: path.dirname(opts.out), url: historyUrl(env), fetchFn: deps.fetchFn });
+    console.log(`history days=${history.length} prev=${prev ? prev.generatedAt.slice(0, 10) : 'none'}`);
+  } catch (e) { console.warn(`history skipped: ${e.message}`); }
   const pub = stats.repos.length;
   console.log(`ok contributions=${stats.totals.contributions} commits=${stats.totals.commits} ` +
     `prs=${stats.totals.mergedPullRequests} releases=${stats.totals.releases} repos=${pub} months=${stats.monthly.length} ` +
