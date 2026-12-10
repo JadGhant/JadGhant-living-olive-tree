@@ -170,10 +170,10 @@ export function buildWhatsNew({ stats, prev, g, skel, parts, setting, barkBranch
   };
   for (const sh of shoots) {
     const p = sh.b.pts;
-    for (const f of [0.4, 0.75, 1]) addHalo(p[Math.round(f * (p.length - 1))], sh.size * (0.8 + 0.5 * f), 0.34);
+    for (const f of [0.4, 0.75, 1]) addHalo(p[Math.round(f * (p.length - 1))], sh.size * (1.0 + 0.6 * f), 0.62);
   }
-  for (const i of oliveIdx) addHalo(skel.olives[i].pos, S * 0.26, 0.3);
-  for (const i of blossomIdx) addHalo(skel.blossoms[i].pos, S * 0.2, 0.22);
+  for (const i of oliveIdx) addHalo(skel.olives[i].pos, S * 0.32, 0.55);
+  for (const i of blossomIdx) addHalo(skel.blossoms[i].pos, S * 0.26, 0.42);
   let bandHalosAt = null; // world positions of the oil bands, found once the matrices are settled
   const bandHalos = [];
 
@@ -246,10 +246,18 @@ export function buildWhatsNew({ stats, prev, g, skel, parts, setting, barkBranch
       const r = bs.radius * Math.max(sc.x, sc.y, sc.z);
       const s = sprite('halo', new Color(band.material.color));
       s.position.copy(c);
-      s.scale.setScalar(Math.max(0.25, r * 3));
+      s.scale.setScalar(Math.max(0.5, r * 4.5)); // large enough to find the jar from the default view
       s.visible = true;
       haloGroup.add(s);
-      bandHalos.push({ s, opacity: 0.34 });
+      bandHalos.push({ s, opacity: 0.75 });
+      // A beacon of fixed screen size, so a jar's change is found from the default view.
+      const beacon = sprite('halo', new Color(band.material.color));
+      beacon.material.sizeAttenuation = false;
+      beacon.position.copy(c);
+      beacon.scale.setScalar(0.07);
+      beacon.visible = true;
+      haloGroup.add(beacon);
+      bandHalos.push({ s: beacon, opacity: 0.85 });
     }
   }
 

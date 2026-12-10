@@ -735,7 +735,7 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
     if (prev) {
       const before = bottleLevel(prevMonth.get(b.month) || 0, data.ref);
       if (Math.abs(level - before) > 1e-4) {
-        const band = oilBand(bottleProf, Math.max(0.03, Math.min(level, before)), Math.max(level, before), level > before ? '#3fb950' : '#cf222e');
+        const band = oilBand(bottleProf, Math.max(0.03, Math.min(level, before)), Math.max(level, before), level > before ? '#4dff6e' : '#ff4545');
         g.add(band);
         oilBands.push(band);
       }
@@ -807,7 +807,7 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
       const before = pl && sl && pl.month === sl.month ? Math.max(0, pl.contributions || 0) : 0;
       const from = before > 0 ? demiLevel(before) : 0.04, to = data.current > 0 ? demiLevel(data.current) : 0.04;
       if (Math.abs(to - from) > 1e-4) {
-        const band = oilBand(demiProf, Math.min(from, to), Math.max(from, to), to > from ? '#3fb950' : '#cf222e');
+        const band = oilBand(demiProf, Math.min(from, to), Math.max(from, to), to > from ? '#4dff6e' : '#ff4545');
         g.add(band);
         oilBands.push(band);
       }

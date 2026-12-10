@@ -13,16 +13,17 @@ export const diffU = {
   uWarm: { value: 0 },
 };
 
-// GitHub's own colours: gains in green (glow #3fb950 over #2da44e), losses in red (#cf222e, glow #f85149).
-export const GAIN = '#3fb950';
-export const LOSS = '#cf222e';
+// GitHub's green and red, pushed to a fluorescent strength so a change reads at
+// a glance from the default view, not only when zoomed in.
+export const GAIN = '#4dff6e';
+export const LOSS = '#ff4545';
 
 // Shader text. Flat grey: lighter and flatter than the lit scene (calm, not dark).
 const GREY_GLSL = `
   {
     float lumD = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-    float gD = 0.64 + (lumD - 0.5) * 0.4;
-    vec3 gainD = vec3(0.176, 0.643, 0.306) * clamp(0.85 + 0.55 * lumD, 0.0, 1.3);
+    float gD = 0.58 + (lumD - 0.5) * 0.4;
+    vec3 gainD = vec3(0.30, 1.0, 0.43) * clamp(0.92 + 0.3 * lumD, 0.92, 1.15);
     vec3 tgtD = mix(vec3(gD), min(gainD, vec3(1.0)), clamp(vDiff, 0.0, 1.0));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, tgtD, uGrey);
   }

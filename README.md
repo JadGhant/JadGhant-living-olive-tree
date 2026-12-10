@@ -13,7 +13,8 @@ the roots. Tap the oil to see it glow.
 
 **What changed:** on opening, whatever is new since yesterday (a repository's
 shoot, new olives, this month's oil) shows itself softly. The small round
-button at the bottom right greys the scene and shows only what changed in red.
+button at the bottom right greys the scene and shows only what changed: gains
+in green, losses in red.
 
 ## Why an olive tree
 
