@@ -14,7 +14,8 @@ the roots. Tap the oil to see it glow.
 **What changed:** on opening, whatever is new since yesterday (a repository's
 shoot, new olives, this month's oil) shows itself softly. The small round
 button at the bottom right greys the scene and shows only what changed: gains
-in green, losses in red.
+in green, losses in red. Tap again for the last week, then the last month, in
+calmer olive tones; one more tap replays the changes as they grew.
 
 ## Why an olive tree
 
@@ -44,7 +45,6 @@ one by one.
 | Each past month of this year | A glass bottle of oil on the bench, filled by that month's work |
 | Each past year | A large clay jar, sealed and oil-stained when the year was worked |
 | This month | The demijohn at the elder's side, filling as work comes in |
-| A live streak | A small clay lamp burning at the end of the bench |
 | Citations of my research ([ORCID](https://orcid.org/0009-0001-3817-3578)) | Oil soaking into a sealed clay jar at the elder's left |
 
 Fresh oil is green and turns golden with age. Nothing in the scene is written
