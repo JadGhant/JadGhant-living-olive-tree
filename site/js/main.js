@@ -16,7 +16,7 @@ import { buildFlow } from './flow.js';
 import { buildLandscape } from './landscape.js';
 import { makeEarthTextures, buildSoilDressing } from './soil.js';
 import { buildSetting } from './setting.js';
-import { diffU, patchGrey, stepGrey } from './diffview.js';
+import { ageHex, diffU, patchGrey, stepGrey } from './diffview.js';
 
 const params = new URLSearchParams(location.search);
 const SNAPSHOT = params.has('snapshot');
@@ -367,7 +367,7 @@ async function main() {
 
   // "What changed": a soft animation on open and the difference view, when
   // earlier stats exist. Any failure here leaves the page as it was.
-  let wn = null, diffOn = false, diffBtn = null;
+  let wn = null, diffOn = false, diffTier = 0, diffBtn = null;
   if (prevStats) {
     try {
       const { buildWhatsNew } = await import('./whatsnew.js');
@@ -396,7 +396,22 @@ async function main() {
     }
     if (!SNAPSHOT) {
       const { mountDiffButton } = await import('./diffbutton.js');
-      diffBtn = mountDiffButton({ changed: wn.changed, onToggle: () => setDiff(!diffOn) });
+      const ramp = (days) => [days, ...[0.8, 0.6, 0.4, 0.2].map((f) => Math.max(2, Math.round(days * f))), 1].map(ageHex);
+      diffBtn = mountDiffButton({ changed: wn.changed, ramp, onToggle: () => setDiff(nextTier(diffTier)) });
+      // Week and month: the last month of the dated history (data/recent.json), read once the scene is up. ?hist=fake/history.json for local tests.
+      const histSpec = params.get('hist');
+      const histUrl = histSpec && /^[\w\-/]+\.json$/.test(histSpec) && !histSpec.includes('..') ? `data/${histSpec}`
+        : params.has('prev') || params.has('data') ? null : 'data/recent.json';
+      if (histUrl) {
+        setTimeout(async () => {
+          try {
+            const { fetchHistory, snapshotsFrom } = await import('./history.js');
+            const a = wn.addHistory(snapshotsFrom(await fetchHistory(histUrl), stats));
+            if (a.week || a.month) diffBtn.setLive(true);
+            if (params.has('prev')) window.__snaps = a; // dev checks only
+          } catch (e) { console.warn('what changed: history skipped', e); }
+        }, 1500);
+      }
     }
   }
   // Concept 2: the rewind slider (dev only); keeps the camera across reloads.
@@ -439,8 +454,28 @@ async function main() {
   // The difference view: everything greys, only what changed turns green. It
   // never overlaps the sap view or the oil glow: opening either closes it, and
   // opening it closes them.
-  function setDiff(on) {
-    if (!wn || on === diffOn) return;
+  // Tiers: 0 off, 1 since yesterday, 2 the last week, 3 the last month. A tier
+  // that would show nothing more than the shorter one is skipped.
+  function nextTier(t) {
+    const a = wn.ages;
+    if (t === 0) return wn.changed || !(a.week || a.month) ? 1 : a.week ? 2 : 3; // open on the first tier with something to show
+    if (t === 1 && a.week) return 2;
+    if (t <= 2 && a.month) return 3;
+    return 0;
+  }
+  function setDiff(t) {
+    const tier = t === true ? 1 : t ? t : 0;
+    if (!wn) return;
+    if (tier && diffTier) { // from one tier to another: the grey stays, only the window moves
+      diffTier = tier;
+      wn.setWindow([0, 1, 7, 30][tier]);
+      if (diffBtn) diffBtn.set(tier);
+      return;
+    }
+    const on = tier > 0;
+    if (on === diffOn) return;
+    diffTier = tier;
+    if (tier) wn.setWindow([0, 1, 7, 30][tier]); // closing keeps the window, so older changes fade with the grey
     if (on) {
       if (sapOn) setSap(false);
       const glow = setting.userData.oilGlow;
@@ -448,7 +483,7 @@ async function main() {
       wn.finish(); // show today's final state, then grey it
     }
     diffOn = on;
-    if (diffBtn) diffBtn.set(on);
+    if (diffBtn) diffBtn.set(tier);
   }
 
   // A tap (not a drag) on the tree opens the sap flow; another tap closes it.
@@ -475,7 +510,7 @@ async function main() {
     if (diffOn) setDiff(false);
   });
   if (params.get('view') === 'sap') setTimeout(() => setSap(true), 0);
-  if (wn && params.has('diff')) { setDiff(true); stepGrey(0, true, true); } // dev: open with the difference view on
+  if (wn && params.has('diff')) { setDiff(Math.min(3, Math.max(1, Number(params.get('diff')) || 1))); stepGrey(0, true, true); } // dev: open with the difference view on (?diff=2 week, 3 month)
 
   // Wind grows with health: a lively tree moves more.
   const windBase = 0.012 * Math.sqrt(H) * (0.6 + 0.6 * g.health);

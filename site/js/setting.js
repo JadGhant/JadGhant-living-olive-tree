@@ -35,6 +35,7 @@ import { makeRng } from './rng.js';
 const LIGHT = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
 import { buildRetainingWall, buildStones, buildStoneBench, buildPath, buildFrontSteps } from './wall.js';
 import { makeOilClickable } from './oil-glow.js';
+import { ageHex, LOSS_OLD } from './diffview.js';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -707,6 +708,7 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
   const vessels = [], oils = [];
   const oilBands = []; // difference view: oil added (green) or lost (red) since the earlier stats
   const prevMonth = new Map(((prev && prev.monthly) || []).map((m) => [m.month, m.contributions || 0]));
+  const strataAt = []; // { g, prof, levelOf(stats), now } per vessel, for the week and month strata
   const BENCH_H = 0.46, benchLen = Math.max(1.6, 0.2 * data.bottles.length + 0.5);
   const right = new Vector3(out.z, 0, -out.x); // the viewer's right when facing the store
   {
@@ -737,9 +739,11 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
       if (Math.abs(level - before) > 1e-4) {
         const band = oilBand(bottleProf, Math.max(0.03, Math.min(level, before)), Math.max(level, before), level > before ? '#4dff6e' : '#ff4545');
         g.add(band);
+        band.userData.age = 1;
         oilBands.push(band);
       }
     }
+    strataAt.push({ g, prof: bottleProf, lo: 0.03, now: level, levelOf: (s) => bottleLevel(((s.monthly || []).find((m) => m.month === b.month) || {}).contributions || 0, data.ref) });
     group.add(g);
     vessels.push(g);
   });
@@ -809,6 +813,7 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
       if (Math.abs(to - from) > 1e-4) {
         const band = oilBand(demiProf, Math.min(from, to), Math.max(from, to), to > from ? '#4dff6e' : '#ff4545');
         g.add(band);
+        band.userData.age = 1;
         oilBands.push(band);
       }
       if (data.current > 0 && to > from) {
@@ -823,6 +828,17 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
           },
         };
       }
+    }
+    {
+      const sl = stats.monthly && stats.monthly[stats.monthly.length - 1];
+      strataAt.push({
+        g, prof: demiProf, lo: 0.04, now: data.current > 0 ? demiLevel(data.current) : 0.04,
+        levelOf: (s) => {
+          const pl = s.monthly && s.monthly[s.monthly.length - 1];
+          const c = pl && sl && pl.month === sl.month ? Math.max(0, pl.contributions || 0) : 0;
+          return c > 0 ? demiLevel(c) : 0.04;
+        },
+      });
     }
     group.add(g);
     vessels.push(g);
@@ -968,6 +984,27 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
     controls.update();
   }
 
-  group.userData = { ...group.userData, wall: Rw, hill: Rhill, H, oilBands };
+  // Week and month tiers: stacked slices of oil, one per earlier day, each in
+  // the colour of its age. snaps: [{ age, stats }] newest first, the first
+  // being yesterday (whose slice the day view already has). Returns the bands,
+  // hidden, each with userData.age.
+  const oilStrata = (snaps) => {
+    const out = [];
+    for (const v of strataAt) {
+      let upper = v.now;
+      snaps.forEach((sn, k) => {
+        const lower = v.levelOf(sn.stats);
+        if (k > 0 && Math.abs(upper - lower) > 1e-4) {
+          const band = oilBand(v.prof, Math.max(v.lo, Math.min(upper, lower)), Math.max(upper, lower), upper > lower ? ageHex(sn.age) : LOSS_OLD);
+          band.userData.age = sn.age;
+          v.g.add(band);
+          out.push(band);
+        }
+        upper = lower;
+      });
+    }
+    return out;
+  };
+  group.userData = { ...group.userData, wall: Rw, hill: Rhill, H, oilBands, oilStrata };
   return group;
 }

@@ -11,6 +11,11 @@
 //    blossoms) so it turns green while everything else greys, and the oil bands
 //    built in setting.js show (green for gains, red for losses) between yesterday's level and today's.
 //
+// 3. Week and month tiers: addHistory() takes the dated earlier days
+//    (history.js) and gives every change its age in days in aDiff (1 = since
+//    yesterday). setWindow(1 | 7 | 30) picks how far back the view colours;
+//    only since-yesterday is fluorescent, older days fade to olive.
+//
 // ?wnat=<seconds> freezes the animation at that time (negative = the "before"
 // state) and ?loop repeats it; both are for local checks only.
 // Built by Eng. Jad Ghantous
@@ -18,7 +23,7 @@ import {
   CanvasTexture, Color, Float32BufferAttribute, Group, InstancedBufferAttribute, Sprite, SpriteMaterial, Vector3,
 } from 'three';
 import { deriveGrowth } from './growth.js';
-import { diffU, GAIN } from './diffview.js';
+import { diffU, GAIN, ageHex } from './diffview.js';
 
 const PERIOD = 7;   // seconds between loops (?loop only)
 const DELAY = 1.2;  // seconds after the scene is shown before the first move
@@ -36,8 +41,11 @@ function texture(kind) {
   const x = c.getContext('2d');
   const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
   if (kind === 'halo') {
-    gr.addColorStop(0, 'rgba(255,255,255,0.9)');
-    gr.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+    // A defined point of light: a bright core and a short edge, not a wide glow.
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.3, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.42, 'rgba(255,255,255,0.35)');
+    gr.addColorStop(0.6, 'rgba(255,255,255,0)');
     gr.addColorStop(1, 'rgba(255,255,255,0)');
   } else {
     gr.addColorStop(0, 'rgba(255,255,255,0)');
@@ -113,9 +121,9 @@ export function buildWhatsNew({ stats, prev, g, skel, parts, setting, barkBranch
   const barkOk = total === aDist.count;
   if (!barkOk) console.warn('whatsnew: bark layout differs from the replica; shoots will not be flagged');
   const aPart = parts.leaves.geometry.getAttribute('aPart');
-  for (const idx of newRepoIdx) {
+  const makeShoot = (idx) => {
     const b = repoBranches[idx];
-    if (!b || !barkOk) continue;
+    if (!b || !barkOk) return null;
     const subs = subtree(b);
     const pts = subs.flatMap((x) => x.pts);
     const verts = subs.map((x) => ranges.get(x)).filter(Boolean);
@@ -132,50 +140,55 @@ export function buildWhatsNew({ stats, prev, g, skel, parts, setting, barkBranch
       for (const p of pts) if (p.distanceToSquared(l.pos) < r2) { leaves.push(i); ldMin = Math.min(ldMin, l.dist); ldMax = Math.max(ldMax, l.dist); return; }
     });
     const lorig = leaves.map((i) => aPart.getY(i));
-    shoots.push({ b, dmin, dmax, verts, orig, leaves, lorig, ldMin, ldMax, size: Math.max(0.2 * S, b.length * 1.6) });
-  }
+    return { b, dmin, dmax, verts, orig, leaves, lorig, ldMin, ldMax, size: Math.max(0.2 * S, b.length * 1.6) };
+  };
+  for (const idx of newRepoIdx) { const sh = makeShoot(idx); if (sh) shoots.push(sh); }
 
   const changed = !!(shoots.length || oliveIdx.length || blossomIdx.length || bands.length);
 
-  // ---- flag what changed for the difference view (aDiff: 1 = turns red)
-  if (shoots.length) {
-    const a = new Float32Array(aDist.count);
-    for (const sh of shoots) for (const [s0, n] of sh.verts) a.fill(1, s0, s0 + n);
-    bark.setAttribute('aDiff', new Float32BufferAttribute(a, 1));
-    const l = new Float32Array(skel.leaves.length);
-    for (const sh of shoots) for (const i of sh.leaves) l[i] = 1;
-    parts.leaves.geometry.setAttribute('aDiff', new InstancedBufferAttribute(l, 1));
-  }
+  // ---- flag what changed for the difference view (aDiff: the age in days,
+  // 1 = since yesterday, 0 = unchanged). Every part gets the attribute, even
+  // with nothing flagged yet, so the week and month ages need no new shader.
+  const barkDiff = new Float32Array(aDist.count);
+  for (const sh of shoots) for (const [s0, n] of sh.verts) barkDiff.fill(1, s0, s0 + n);
+  bark.setAttribute('aDiff', new Float32BufferAttribute(barkDiff, 1));
+  const leafDiff = new Float32Array(skel.leaves.length);
+  for (const sh of shoots) for (const i of sh.leaves) leafDiff[i] = 1;
+  parts.leaves.geometry.setAttribute('aDiff', new InstancedBufferAttribute(leafDiff, 1));
   const flag = (mesh, idx) => {
-    if (!mesh || !idx.length) return;
+    if (!mesh) return null;
     const a = new Float32Array(mesh.count);
     for (const i of idx) a[i] = 1;
     mesh.geometry.setAttribute('aDiff', new InstancedBufferAttribute(a, 1));
+    return a;
   };
-  flag(parts.olives, oliveIdx);
-  flag(parts.blossoms, blossomIdx);
+  const oliveDiff = flag(parts.olives, oliveIdx);
+  const blossomDiff = flag(parts.blossoms, blossomIdx);
 
   // ---- soft red halos, shown only in the difference view
   const halos = [];
   const haloGroup = new Group();
   haloGroup.visible = false;
   group.add(haloGroup);
-  const addHalo = (pos, size, opacity, color = GAIN) => {
-    const s = sprite('halo', new Color(color));
+  // Since yesterday: full strength. Older: smaller and fainter, in its age's colour.
+  const addHalo = (pos, size, opacity, age = 1) => {
+    const old = age > 1;
+    const s = sprite('halo', new Color(old ? ageHex(age) : GAIN));
     s.position.copy(pos);
-    s.scale.setScalar(size);
-    s.visible = true;
+    s.scale.setScalar(size * 0.6 * (old ? 0.75 : 1));
+    s.visible = age <= diffU.uWindow.value;
     haloGroup.add(s);
-    halos.push({ s, opacity });
+    halos.push({ s, opacity: opacity * (old ? 0.6 : 1), age });
   };
-  for (const sh of shoots) {
+  const shootHalos = (sh, age) => {
     const p = sh.b.pts;
-    for (const f of [0.4, 0.75, 1]) addHalo(p[Math.round(f * (p.length - 1))], sh.size * (1.0 + 0.6 * f), 0.62);
-  }
+    for (const f of [0.4, 0.75, 1]) addHalo(p[Math.round(f * (p.length - 1))], sh.size * (1.0 + 0.6 * f), 0.62, age);
+  };
+  for (const sh of shoots) shootHalos(sh, 1);
   for (const i of oliveIdx) addHalo(skel.olives[i].pos, S * 0.32, 0.55);
   for (const i of blossomIdx) addHalo(skel.blossoms[i].pos, S * 0.26, 0.42);
-  let bandHalosAt = null; // world positions of the oil bands, found once the matrices are settled
-  const bandHalos = [];
+  const beacons = new Map(); // vessel group -> fixed-size beacon, laid out once the matrices are settled
+  let ages = { week: false, month: false }; // whether the longer tiers add anything
 
   // ---- ripple and shimmer sprites of the opening animation
   const ripples = oliveIdx.map((i, k) => {
@@ -232,33 +245,89 @@ export function buildWhatsNew({ stats, prev, g, skel, parts, setting, barkBranch
   const FIXED = at != null;
   let started = null, done = !play && !FIXED;
   if (play || FIXED) apply(-1); // start in yesterday's state
-  const tmpV = new Vector3();
   let lastT = null;
 
-  function layoutBandHalos() {
-    bandHalosAt = true;
+  // One small beacon of fixed screen size per vessel, so a jar's change is found
+  // from the default view. It sits on the vessel's newest slice and takes that
+  // slice's colour, small enough to leave the older slices in view.
+  function layoutBeacons() {
     for (const band of bands) {
+      const v = band.parent;
+      if (!v || beacons.has(v)) continue;
       band.updateWorldMatrix(true, false);
       band.geometry.computeBoundingSphere();
-      const bs = band.geometry.boundingSphere;
-      const c = bs.center.clone().applyMatrix4(band.matrixWorld);
-      const sc = band.getWorldScale(tmpV);
-      const r = bs.radius * Math.max(sc.x, sc.y, sc.z);
-      const s = sprite('halo', new Color(band.material.color));
+      const c = band.geometry.boundingSphere.center.clone().applyMatrix4(band.matrixWorld);
+      const s = sprite('halo', new Color(GAIN));
+      s.material.sizeAttenuation = false;
       s.position.copy(c);
-      s.scale.setScalar(Math.max(0.5, r * 4.5)); // large enough to find the jar from the default view
-      s.visible = true;
+      s.scale.setScalar(0.045);
       haloGroup.add(s);
-      bandHalos.push({ s, opacity: 0.75 });
-      // A beacon of fixed screen size, so a jar's change is found from the default view.
-      const beacon = sprite('halo', new Color(band.material.color));
-      beacon.material.sizeAttenuation = false;
-      beacon.position.copy(c);
-      beacon.scale.setScalar(0.07);
-      beacon.visible = true;
-      haloGroup.add(beacon);
-      bandHalos.push({ s: beacon, opacity: 0.85 });
+      beacons.set(v, s);
     }
+  }
+
+  // The dated earlier days (history.js snapshotsFrom: newest first, the first
+  // being yesterday). Dates every change older than yesterday, once.
+  let historyDone = false;
+  function addHistory(snaps) {
+    if (historyDone || !snaps || snaps.length < 2) return ages;
+    historyDone = true;
+    const older = snaps.slice(1);
+    const seen = (age) => { if (age <= 7) ages.week = true; else ages.month = true; };
+    // An item's age: that of the newest earlier day it was missing from.
+
+    // Shoots: repositories missing from an earlier day.
+    const today = new Set(newRepoIdx);
+    const idSets = older.map((sn) => new Set((sn.stats.repos || []).map((r) => String(r.id))));
+    g.repos.forEach((r, idx) => {
+      if (today.has(idx)) return;
+      const k = idSets.findIndex((set) => !set.has(r.id));
+      if (k < 0) return;
+      const sh = makeShoot(idx);
+      if (!sh) return;
+      const age = older[k].age;
+      for (const [s0, n] of sh.verts) barkDiff.fill(age, s0, s0 + n);
+      for (const i of sh.leaves) if (!leafDiff[i] || leafDiff[i] > age) leafDiff[i] = age;
+      shootHalos(sh, age);
+      seen(age);
+    });
+
+    // Olives and blossoms: the newest indices, by how many came since each day.
+    const date = (arr, count, nowNew, newSince, cap) => {
+      if (!arr) return [];
+      let n = nowNew;
+      const marks = older.map((sn) => (n = Math.max(n, Math.min(cap, newSince(sn.stats)))));
+      const out = [];
+      for (let i = count - 1; i >= 0; i--) {
+        if (arr[i]) continue;
+        const k = marks.findIndex((m) => i >= count - m);
+        if (k < 0) break;
+        arr[i] = older[k].age;
+        out.push(i);
+        seen(older[k].age);
+      }
+      return out;
+    };
+    const totals = (s) => s.totals || {};
+    const oliveOld = date(oliveDiff, oliveCount, oliveIdx.length, (s) => Math.max(g.olives - deriveGrowth(s).olives, (totals(stats).mergedPullRequests || 0) - (totals(s).mergedPullRequests || 0), 0), 40);
+    for (const i of oliveOld) addHalo(skel.olives[i].pos, S * 0.32, 0.55, oliveDiff[i]);
+    if (blossomDiff && skel.blossoms.length) {
+      const end = Math.min(skel.blossoms.length, Math.min(g.blossomClusters, totals(stats).releases || 0) * 7);
+      const sub = blossomDiff.subarray(0, end);
+      const bOld = date(sub, end, blossomIdx.length, (s) => Math.min(Math.max(0, (totals(stats).releases || 0) - (totals(s).releases || 0)), 6) * 7, 42);
+      for (const i of bOld) addHalo(skel.blossoms[i].pos, S * 0.26, 0.42, blossomDiff[i]);
+    }
+
+    bark.getAttribute('aDiff').needsUpdate = true;
+    parts.leaves.geometry.getAttribute('aDiff').needsUpdate = true;
+    if (parts.olives) parts.olives.geometry.getAttribute('aDiff').needsUpdate = true;
+    if (parts.blossoms) parts.blossoms.geometry.getAttribute('aDiff').needsUpdate = true;
+
+    // Oil: a slice per earlier day in each vessel.
+    if (setting.userData.oilStrata) {
+      for (const band of setting.userData.oilStrata(snaps)) { bands.push(band); seen(band.userData.age); }
+    }
+    return ages;
   }
 
   // The newest shoot's tip and the demijohn, for ?look=shoot and ?look=oil.
@@ -273,19 +342,31 @@ export function buildWhatsNew({ stats, prev, g, skel, parts, setting, barkBranch
     focus,
     // What was found, for the dev checks (window.__wn with ?prev=).
     info: { shoots: shoots.length, shootLeaves: shoots.reduce((a, x) => a + x.leaves.length, 0), olives: oliveIdx.length, blossoms: blossomIdx.length, bands: bands.length },
+    // Whether the week and month tiers show more than the shorter one.
+    get ages() { return ages; },
+    addHistory,
+    // 1, 7 or 30: how many days back the view colours.
+    setWindow(n) { diffU.uWindow.value = n; },
     // The grey view's own pieces follow uGrey every frame.
     updateView() {
-      const k = diffU.uGrey.value;
-      const show = k > 0.01 && changed;
+      const k = diffU.uGrey.value, win = diffU.uWindow.value;
+      const show = k > 0.01;
       haloGroup.visible = show;
       for (const band of bands) {
-        band.visible = show;
+        band.visible = show && (band.userData.age || 1) <= win;
         band.material.opacity = k;
       }
       if (!show) return;
-      if (!bandHalosAt) layoutBandHalos();
-      for (const h of halos) h.s.material.opacity = h.opacity * k;
-      for (const h of bandHalos) h.s.material.opacity = h.opacity * k;
+      layoutBeacons();
+      for (const h of halos) { h.s.visible = h.age <= win; h.s.material.opacity = h.opacity * k; }
+      for (const [v, s] of beacons) {
+        let best = null;
+        for (const b of v.children) if (b.userData.diffBand && b.visible && (!best || b.userData.age < best.userData.age)) best = b;
+        s.visible = !!best;
+        if (!best) continue;
+        s.material.color.copy(best.material.color);
+        s.material.opacity = (best.userData.age > 1 ? 0.6 : 0.85) * k;
+      }
     },
     // now: seconds (performance.now() / 1000); ready: the scene is on screen.
     update(now, ready) {

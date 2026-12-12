@@ -19,6 +19,9 @@
 //   day (last 400); today's record replaces any earlier one of the same date.
 //   data/prev.json is today's stats overridden by the latest record dated
 //   BEFORE today, so several deploys in one day always compare with yesterday.
+//   data/recent.json holds only the records of the last RECENT_DAYS days: the
+//   page reads it for the week and month tiers, so visitors never download
+//   the whole year.
 // - Private work cannot be listed per repository. Each calendar month with
 //   restricted contributions becomes one synthetic repo entry
 //   (id = sha256("priv:YYYY-MM")); with more than 48 such months they are
@@ -467,6 +470,7 @@ export async function buildStats({ graphql, login, now = new Date(), research = 
 // ------------------------------------------------------------------ history
 
 export const HISTORY_KEEP = 400;
+export const RECENT_DAYS = 31;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -532,6 +536,12 @@ export function mergeHistory(history, record, keep = HISTORY_KEEP) {
   out.push(record);
   out.sort((a, b) => (a.date < b.date ? -1 : 1));
   return out.slice(-keep);
+}
+
+/** The records dated within `days` days before todayKey (todayKey included). */
+export function recentOf(history, todayKey, days = RECENT_DAYS) {
+  const from = new Date(Date.parse(`${todayKey}T00:00:00Z`) - days * DAY).toISOString().slice(0, 10);
+  return history.filter((r) => r.date >= from && r.date <= todayKey);
 }
 
 /** The latest record dated strictly before todayKey, or null. */
@@ -606,15 +616,17 @@ export async function loadHistory(url, { fetchFn = globalThis.fetch, sleepFn = s
 }
 
 /**
- * Writes history.json (today's record merged in) and prev.json (the latest day
- * before today) beside stats.json. With no earlier day, prev.json is removed
+ * Writes history.json (today's record merged in), recent.json (its last
+ * RECENT_DAYS days) and prev.json (the latest day before today) beside stats.json. With no earlier day, prev.json is removed
  * so a stale one from a local run never ships. Returns { history, prev }.
  */
 export async function updateHistory({ stats, dir, url, fetchFn, sleepFn, delays, log = console.warn }) {
   const old = await loadHistory(url, { fetchFn, sleepFn, delays, log });
   const history = mergeHistory(old, toRecord(stats));
   await writeAtomic(path.join(dir, 'history.json'), JSON.stringify(history) + '\n');
-  const rec = pickPrevious(history, stats.generatedAt.slice(0, 10));
+  const todayKey = stats.generatedAt.slice(0, 10);
+  await writeAtomic(path.join(dir, 'recent.json'), JSON.stringify(recentOf(history, todayKey)) + '\n');
+  const rec = pickPrevious(history, todayKey);
   let prev = null;
   if (rec) {
     try { prev = buildPrev(stats, rec); } catch (e) { log(`history: previous day unusable (${e.message}), no prev.json`); }
