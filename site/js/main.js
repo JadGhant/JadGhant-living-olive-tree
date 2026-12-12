@@ -433,7 +433,7 @@ async function main() {
   let aimY = target.y;
   let aiming = false; // only while the sap view opens or closes, so panning stays free
   function setSap(on) {
-    if (on && diffOn) setDiff(false); // one view at a time
+    if (on && (diffOn || diffTier)) setDiff(false); // one view at a time
     sapOn = on;
     contact.visible = !on;
     dressing.visible = !on;
@@ -454,18 +454,30 @@ async function main() {
   // The difference view: everything greys, only what changed turns green. It
   // never overlaps the sap view or the oil glow: opening either closes it, and
   // opening it closes them.
-  // Tiers: 0 off, 1 since yesterday, 2 the last week, 3 the last month. A tier
-  // that would show nothing more than the shorter one is skipped.
+  // Tiers: 0 off, 1 since yesterday, 2 the last week, 3 the last month, 4 the
+  // replay (in colour, the period's changes grow back in). A tier that would
+  // show nothing more than the shorter one is skipped; with reduced motion
+  // there is no replay.
   function nextTier(t) {
     const a = wn.ages;
     if (t === 0) return wn.changed || !(a.week || a.month) ? 1 : a.week ? 2 : 3; // open on the first tier with something to show
     if (t === 1 && a.week) return 2;
     if (t <= 2 && a.month) return 3;
+    if (t <= 3 && !REDUCED && (wn.changed || a.week || a.month)) return 4;
     return 0;
   }
   function setDiff(t) {
     const tier = t === true ? 1 : t ? t : 0;
     if (!wn) return;
+    if (diffTier === 4 && tier !== 4) { wn.stopReplay(); diffTier = 0; if (diffBtn) diffBtn.set(0); }
+    if (tier === 4) {
+      const a = wn.ages;
+      diffOn = false; // the grey eases out while the replay starts
+      diffTier = 4;
+      wn.startReplay(a.month ? 30 : a.week ? 7 : 1, () => { diffTier = 0; if (diffBtn) diffBtn.set(0); });
+      if (diffBtn) diffBtn.set(4);
+      return;
+    }
     if (tier && diffTier) { // from one tier to another: the grey stays, only the window moves
       diffTier = tier;
       wn.setWindow([0, 1, 7, 30][tier]);
@@ -507,7 +519,7 @@ async function main() {
   addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (sapOn) setSap(false);
-    if (diffOn) setDiff(false);
+    if (diffOn || diffTier) setDiff(false);
   });
   if (params.get('view') === 'sap') setTimeout(() => setSap(true), 0);
   if (wn && params.has('diff')) { setDiff(Math.min(3, Math.max(1, Number(params.get('diff')) || 1))); stepGrey(0, true, true); } // dev: open with the difference view on (?diff=2 week, 3 month)
@@ -539,7 +551,8 @@ async function main() {
     if (wn) {
       const b = document.body.classList;
       wn.update(tnow / 1000, (b.contains('ready') && b.contains('village')) || b.contains('loader-timeout'));
-      if (diffOn || diffU.uGrey.value > 0) { stepGrey(dt, diffOn, REDUCED); wn.updateView(); }
+      if (wn.replaying) wn.updateView(); // the replay drives the grey itself
+      else if (diffOn || diffU.uGrey.value > 0) { stepGrey(dt, diffOn, REDUCED); wn.updateView(); }
     }
     if (aiming) {
       const dy = (aimY - controls.target.y) * Math.min(1, dt * 3);

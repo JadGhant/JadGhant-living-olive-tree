@@ -17,6 +17,7 @@ export const diffU = {
   uGrey: { value: 0 },
   uWarm: { value: 0 },
   uWindow: { value: 1 },
+  uNatural: { value: 0 }, // 1: flagged parts keep their own colours (the replay)
 };
 
 // GitHub's green and red, pushed to a fluorescent strength so a change reads at
@@ -58,7 +59,8 @@ const GREY_GLSL = `
     if (vDiff < 1.5) gainD = vec3(0.30, 1.0, 0.43) * clamp(0.92 + 0.3 * lumD, 0.92, 1.15);
     ${AGE_GLSL}
     if (vDiff >= 1.5) gainD *= clamp(0.9 + 0.25 * lumD, 0.9, 1.1);
-    vec3 tgtD = mix(vec3(gD), min(gainD, vec3(1.0)), onD);
+    vec3 litD = mix(min(gainD, vec3(1.0)), gl_FragColor.rgb, uNatural);
+    vec3 tgtD = mix(vec3(gD), litD, onD);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, tgtD, uGrey);
   }
 `;
@@ -83,10 +85,11 @@ function patchMaterial(m, withAttr) {
     shader.uniforms.uGrey = diffU.uGrey;
     shader.uniforms.uWarm = diffU.uWarm;
     shader.uniforms.uWindow = diffU.uWindow;
+    shader.uniforms.uNatural = diffU.uNatural;
     if (withAttr) {
       shader.vertexShader = shader.vertexShader.replace(MAIN_RE, 'attribute float aDiff;\nvarying float vDiff;\nvoid main() {\n  vDiff = aDiff;');
     }
-    const decl = `uniform float uGrey;\nuniform float uWarm;\nuniform float uWindow;\n${withAttr ? 'varying float vDiff;' : '#define vDiff 0.0'}\n`;
+    const decl = `uniform float uGrey;\nuniform float uWarm;\nuniform float uWindow;\nuniform float uNatural;\n${withAttr ? 'varying float vDiff;' : '#define vDiff 0.0'}\n`;
     const warm = withAttr && standard ? WARM_GLSL : '';
     const f = shader.fragmentShader.replace(MAIN_RE, (s) => `${decl}${s}`);
     // main() is the last function of every shader here: append before its closing brace.

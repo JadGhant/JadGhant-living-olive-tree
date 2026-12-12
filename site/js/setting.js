@@ -17,14 +17,11 @@
 //   - fresh oil is green and turns golden with age;
 //   - the citations of the owner's research soak into a sealed clay jar at the
 //     elder's left, rising up the clay like oil in porous terracotta;
-//   - a small clay lamp at the bench's end burns while a streak is alive;
 //   - a tap on any vessel lights the oil from within (oil-glow.js).
 //
 // Built by Eng. Jad Ghantous
 import {
-  Group, Mesh, BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, ConeGeometry,
-  MeshStandardMaterial, MeshBasicMaterial, Color, Vector2, Vector3, PointLight, AdditiveBlending,
-  CatmullRomCurve3, CylinderGeometry,
+  Group, Mesh, BufferGeometry, Float32BufferAttribute, LatheGeometry, SphereGeometry, MeshStandardMaterial, MeshBasicMaterial, Color, Vector2, Vector3, CatmullRomCurve3, CylinderGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -175,42 +172,6 @@ function glassMaterial(src, tint = 0xdfe8dc, alpha = 0.16) {
   return m;
 }
 
-// A small Levantine clay oil lamp (siraj) with a wick spout, and its flame.
-function makeLamp(lit) {
-  const lamp = new Group();
-  const clay = new MeshStandardMaterial({ color: 0x9c5e3c, roughness: 0.9, metalness: 0 });
-  const body = new Mesh(new LatheGeometry([
-    new Vector2(0, 0), new Vector2(0.035, 0), new Vector2(0.05, 0.012), new Vector2(0.052, 0.022),
-    new Vector2(0.04, 0.032), new Vector2(0.018, 0.034), new Vector2(0.014, 0.028), new Vector2(0, 0.028),
-  ], 24), clay);
-  const spout = new Mesh(new SphereGeometry(0.016, 12, 8), clay);
-  spout.scale.set(1.9, 0.75, 1);
-  spout.position.set(0.05, 0.024, 0);
-  body.castShadow = spout.castShadow = true;
-  lamp.add(body, spout);
-  if (lit) {
-    const flameMat = new MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false });
-    const flame = new Mesh(new ConeGeometry(0.008, 0.035, 10), flameMat);
-    flame.position.set(0.068, 0.048, 0);
-    const halo = new Mesh(new SphereGeometry(0.03, 12, 8), new MeshBasicMaterial({
-      color: 0xff8a2a, transparent: true, opacity: 0.18, blending: AdditiveBlending, depthWrite: false,
-    }));
-    halo.position.copy(flame.position);
-    const light = new PointLight(0xff9a40, 0.9, 3.5, 2);
-    light.position.set(0.068, 0.07, 0);
-    // A gentle flicker, driven by the render loop.
-    flame.onBeforeRender = () => {
-      const t = performance.now() / 1000;
-      const f = 0.85 + 0.1 * Math.sin(t * 11.3) + 0.05 * Math.sin(t * 23.7 + 1.3);
-      light.intensity = 0.9 * f;
-      flame.scale.set(1, f, 1);
-      halo.material.opacity = 0.16 * f;
-    };
-    lamp.add(flame, halo, light);
-  }
-  return lamp;
-}
-
 // ------------------------------------------------------------------ data
 
 function readStats(stats) {
@@ -230,10 +191,9 @@ function readStats(stats) {
   const yref = Math.max(1, ...years.values());
   const jars = [...years.entries()].sort((a, b) => a[0] - b[0]).map(([y, c]) => ({ age: cy - y, c, k: c / yref }));
   const current = last ? last.contributions || 0 : 0;
-  const streak = (stats && stats.streak && stats.streak.current) || 0;
   const research = (stats && stats.research) || {};
   const nz = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
-  return { bottles, jars, ref, current, streak, citations: nz(research.citations), publications: nz(research.publications) };
+  return { bottles, jars, ref, current, citations: nz(research.citations), publications: nz(research.publications) };
 }
 
 // Bottle level from a month's work: none leaves it dry, the best month fills it.
@@ -733,7 +693,8 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
     glass.castShadow = true;
     g.add(glass);
     const level = bottleLevel(b.c, data.ref);
-    if (level > 0) { const o = oilBody(bottleProf, level, 0.03, oilColour(b.age)); g.add(o); oils.push(o); }
+    let bottleOil = null;
+    if (level > 0) { const o = oilBody(bottleProf, level, 0.03, oilColour(b.age)); g.add(o); oils.push(o); bottleOil = o; }
     if (prev) {
       const before = bottleLevel(prevMonth.get(b.month) || 0, data.ref);
       if (Math.abs(level - before) > 1e-4) {
@@ -743,19 +704,10 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
         oilBands.push(band);
       }
     }
-    strataAt.push({ g, prof: bottleProf, lo: 0.03, now: level, levelOf: (s) => bottleLevel(((s.monthly || []).find((m) => m.month === b.month) || {}).contributions || 0, data.ref) });
+    strataAt.push({ g, prof: bottleProf, lo: 0.03, now: level, oil: bottleOil, colour: oilColour(b.age), levelOf: (s) => bottleLevel(((s.monthly || []).find((m) => m.month === b.month) || {}).contributions || 0, data.ref) });
     group.add(g);
     vessels.push(g);
   });
-
-  // The lamp at the bench's end, lit while a streak is alive.
-  {
-    const lamp = makeLamp(data.streak >= 3);
-    lamp.position.copy(benchAt).addScaledVector(right, -(benchLen / 2 - 0.12)).setY(benchTop);
-    lamp.rotation.y = hutRot;
-    lamp.scale.setScalar(1.15);
-    group.add(lamp);
-  }
 
   // Yearly jars along the store's far side, the newest nearest its front.
   // A worked year's jar is a full-sized one; a quiet year's is smaller and paler.
@@ -798,10 +750,12 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
     // shoulder above it: any work this month already shows as a sliver.
     const demiLevel = (c) => 0.5 + 0.34 * Math.sqrt(clamp01(c / data.ref));
     const demiProf = innerProfile(demiP.geo, 48, 0.12);
+    let demiOil = null;
     if (data.current > 0) {
       const o = oilBody(demiProf, demiLevel(data.current), 0.04, oilColour(0));
       g.add(o);
       oils.push(o);
+      demiOil = o;
     }
     // With earlier stats (prev): the band between yesterday's level and today's for
     // the difference view, and the demijohn that whatsnew.js fills from one to the other.
@@ -833,6 +787,7 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
       const sl = stats.monthly && stats.monthly[stats.monthly.length - 1];
       strataAt.push({
         g, prof: demiProf, lo: 0.04, now: data.current > 0 ? demiLevel(data.current) : 0.04,
+        oil: data.current > 0 ? demiOil : null, colour: oilColour(0),
         levelOf: (s) => {
           const pl = s.monthly && s.monthly[s.monthly.length - 1];
           const c = pl && sl && pl.month === sl.month ? Math.max(0, pl.contributions || 0) : 0;
@@ -1005,6 +960,50 @@ export async function buildSetting({ stats, prev = null, span, H, dist, controls
     }
     return out;
   };
-  group.userData = { ...group.userData, wall: Rw, hill: Rhill, H, oilBands, oilStrata };
+  // The replay: each vessel's oil level on a continuous clock of days ago
+  // (0 = today), straight between the dated levels. snaps as for oilStrata.
+  // Returns set(daysAgo); set(0) puts every vessel back as it is today.
+  const oilTimeline = (snaps) => {
+    const tracks = strataAt.filter((v) => v.oil).map((v) => ({
+      v, last: v.now,
+      keys: [[0, v.now], ...snaps.map((sn) => [sn.age, v.levelOf(sn.stats)])],
+    })).filter((tr) => tr.keys.some(([, l]) => Math.abs(l - tr.v.now) > 1e-4));
+    const set = (a) => {
+      for (const tr of tracks) {
+        const k = tr.keys;
+        let level = k[k.length - 1][1];
+        for (let i = 0; i < k.length - 1; i++) {
+          if (a <= k[i + 1][0]) { const f = (a - k[i][0]) / Math.max(1e-6, k[i + 1][0] - k[i][0]); level = k[i][1] + (k[i + 1][1] - k[i][1]) * Math.max(0, f); break; }
+        }
+        if (Math.abs(level - tr.last) < 1e-4) continue;
+        tr.last = level;
+        const o = tr.v.oil;
+        o.visible = level > tr.v.lo + 0.005;
+        if (!o.visible) continue;
+        const tmp = oilBody(tr.v.prof, level, tr.v.lo, tr.v.colour);
+        o.geometry.dispose();
+        o.geometry = tmp.geometry;
+        tmp.material.dispose();
+      }
+    };
+    // The replay greys the scene; the rising oil keeps its own colour.
+    set.natural = (on) => {
+      for (const tr of tracks) {
+        const o = tr.v.oil;
+        if (on) {
+          tr.mat0 = o.material;
+          const m = o.material.clone();
+          m.userData = { diffKeep: true }; // left out of the grey look
+          o.material = m;
+        } else if (tr.mat0) {
+          o.material.dispose();
+          o.material = tr.mat0;
+          tr.mat0 = null;
+        }
+      }
+    };
+    return set;
+  };
+  group.userData = { ...group.userData, wall: Rw, hill: Rhill, H, oilBands, oilStrata, oilTimeline };
   return group;
 }
